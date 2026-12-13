@@ -71,4 +71,28 @@ IntelliJ에서는 프로젝트를 열고 `PraylistServerApplication.kt` 의 ▶ 
 | `DB_PASSWORD` | `praylist-local` | DB 비밀번호 (운영은 반드시 교체) |
 | `SERVER_PORT` | `8080` | HTTP 포트 |
 
-Sprint 1부터 `JWT_SECRET`, `GOOGLE_CLIENT_ID` 가 추가됩니다.
+| `JWT_SECRET` | 개발용 고정값 | access 토큰 서명 키(32바이트 이상, 운영은 반드시 교체) |
+| `GOOGLE_CLIENT_ID` | 진도카드 웹 클라이언트 ID(임시) | 구글 OAuth 웹 클라이언트 ID(앱과 동일) |
+| `MEDIA_STORAGE` | `local` | 사진·영상 저장소. `local`(서버 디스크) 또는 `r2`(Cloudflare R2) |
+| `MEDIA_PUBLIC_BASE_URL` | `http://localhost:8080` | local 모드의 파일 URL 앞부분(폰 테스트 땐 PC 의 와이파이 IP) |
+| `R2_ACCOUNT_ID` `R2_ACCESS_KEY_ID` `R2_SECRET_ACCESS_KEY` `R2_BUCKET` `R2_PUBLIC_BASE_URL` | 비어 있음 | r2 모드일 때만 |
+| `FCM_SERVICE_ACCOUNT_FILE` | 비어 있음 | Firebase 서비스 계정 JSON 경로. 비면 푸시는 로그만 |
+
+## 운영 배포 (Oracle VM)
+
+배포 파일은 `deploy/` 폴더에 있다. 서버 + PostgreSQL + Caddy(HTTPS 자동 인증서)를 한 번에 띄운다.
+
+```bash
+# VM 에서 (Docker·Docker Compose 설치 후)
+git clone https://github.com/heejuring/praylist-server && cd praylist-server/deploy
+cp .env.example .env && vi .env      # DOMAIN, DB_PASSWORD, JWT_SECRET, GOOGLE_CLIENT_ID, R2_*, FCM 채우기
+# (선택) Firebase 서비스 계정 JSON → deploy/secrets/fcm-service-account.json
+docker compose -f docker-compose.prod.yml up -d --build
+curl https://<도메인>/actuator/health  # {"status":"UP"}
+```
+
+- 운영 프로필(`application-prod.yml`)은 비밀값을 환경 변수로만 받는다. 빠지면 서버가 켜지지 않는다.
+- 운영에서는 Swagger(API 문서)가 꺼진다.
+- `https://<도메인>/`, `/privacy`, `/delete-account`: 소개·개인정보처리방침·계정 삭제 안내(`deploy/site`). 플레이 스토어와 Google OAuth 동의 화면에 이 주소를 적는다. 배포 전 `OPERATOR_NAME`·`CONTACT_EMAIL` 자리를 실제 값으로 바꾼다.
+- 매일 04:00 서버가 정리 작업을 돈다(`maintenance/CleanupService`: 탈퇴 30일 지난 계정 완전 삭제, 90일 지난 알림, 만료 토큰). 04:30 에 `deploy/backup.sh` 를 cron 에 등록해 DB 를 R2 에 백업한다(7일 보관).
+- 서버를 바꿔 다시 배포: `git pull && docker compose -f docker-compose.prod.yml up -d --build server`.

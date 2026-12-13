@@ -136,6 +136,14 @@ interface NotificationRepository : JpaRepository<Notification, UUID> {
     @Modifying
     @Query("update Notification n set n.readAt = :now where n.userId = :userId and n.readAt is null")
     fun markAllRead(userId: UUID, now: Instant): Int
+
+    /**
+     * @param cutoff 이 시각 이전에 만들어진 알림을 지운다(보관 기간 만료).
+     * @return 지운 행 수.
+     */
+    @Modifying
+    @Query("delete from Notification n where n.createdAt < :cutoff")
+    fun deleteAllCreatedBefore(cutoff: Instant): Int
 }
 
 /**

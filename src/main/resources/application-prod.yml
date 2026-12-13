@@ -1,0 +1,36 @@
+# 파일 목적: 운영(Oracle VM) 전용 설정. 컨테이너가 --spring.profiles.active=prod 로 켜질 때 application.yml 위에 덮어쓴다.
+#
+# 원칙:
+#  - 비밀값은 기본값 없이 환경 변수로만 받는다. 빠뜨리면 서버가 아예 켜지지 않아, 개발용 값으로 운영되는 사고를 막는다.
+#  - 값은 VM 의 deploy/.env(저장소 밖, 커밋 금지)에 둔다. 항목은 deploy/.env.example 참조.
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+praylist:
+  auth:
+    jwt-secret: ${JWT_SECRET}
+    google:
+      client-id: ${GOOGLE_CLIENT_ID}
+  media:
+    # 운영은 r2 가 기본. R2 를 아직 안 만들었으면 .env 에서 MEDIA_STORAGE=local 로 두고 서버 디스크(볼륨)에 저장한다.
+    storage: ${MEDIA_STORAGE:r2}
+    # 앱이 접근하는 이 서버의 공개 주소(local 모드의 파일 URL 앞부분). HTTPS 도메인이어야 한다.
+    public-base-url: https://${DOMAIN}
+    local:
+      dir: /app/data/media
+
+# API 문서(Swagger)는 운영에서 끈다. 공격자에게 API 목록을 보여 줄 이유가 없다.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.praylist: INFO # application.yml 의 개발용 DEBUG 가 운영까지 이어지지 않게 끈다.

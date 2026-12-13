@@ -23,6 +23,9 @@ Thumbs.db
 *.pem
 *.p12
 firebase-service-account*.json
+# 운영 VM 의 비밀 파일(FCM 서비스 계정 등). 폴더만 남기고 내용은 커밋하지 않는다.
+deploy/secrets/*
+!deploy/secrets/.gitkeep
 
 # 로그
 *.log

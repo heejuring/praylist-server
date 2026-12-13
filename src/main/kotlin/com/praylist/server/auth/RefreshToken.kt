@@ -82,6 +82,16 @@ interface RefreshTokenRepository : JpaRepository<RefreshToken, UUID> {
     fun revokeIfActive(id: UUID, now: Instant): Int
 
     /**
+     * 만료 시각이 지난 토큰을 지운다(폐기 여부 무관). 만료된 토큰은 어떤 경로로도 다시 쓰일 수 없다.
+     *
+     * @param now 지금.
+     * @return 지운 행 수.
+     */
+    @Modifying
+    @Query("delete from RefreshToken t where t.expiresAt < :now")
+    fun deleteAllExpiredBefore(now: Instant): Int
+
+    /**
      * 한 사용자의 유효한 토큰을 모두 폐기한다. 회원 탈퇴 때 다른 기기의 로그인도 함께 끊기 위해 쓴다.
      *
      * @param user 토큰 주인.

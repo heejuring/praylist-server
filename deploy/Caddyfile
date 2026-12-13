@@ -1,0 +1,29 @@
+# 파일 목적: HTTPS 앞단. 도메인(.env 의 DOMAIN)으로 들어온 요청을 서버 컨테이너로 넘기고,
+# 소개·개인정보처리방침·계정 삭제 안내 페이지(site 폴더)를 같은 도메인에서 제공한다(플레이 스토어 등록용 URL).
+# Caddy 가 인증서를 자동으로 받고 갱신하며, http 로 오면 https 로 돌린다(기획서 07 "보안": HTTPS 만 허용).
+# 사진·영상 업로드가 있으므로 요청 본문 상한을 서버 설정(영상 100MB)보다 조금 크게 둔다.
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 110MB
+	}
+
+	handle / {
+		root * /srv/site
+		rewrite * /index.html
+		file_server
+	}
+	handle /privacy {
+		root * /srv/site
+		rewrite * /privacy.html
+		file_server
+	}
+	handle /delete-account {
+		root * /srv/site
+		rewrite * /delete-account.html
+		file_server
+	}
+	handle {
+		reverse_proxy server:8080
+	}
+}

@@ -17,6 +17,8 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 import java.time.LocalTime
 import java.util.UUID
@@ -101,4 +103,22 @@ interface UserRepository : JpaRepository<User, UUID> {
      * @return 그 아이디의 사용자. 없으면 null.
      */
     fun findByHandleIgnoreCase(handle: String): User?
+
+    /**
+     * @param cutoff 이 시각 이전에 탈퇴를 요청한 사람(유예 만료).
+     * @return 완전 삭제 대상. CleanupService 가 쓴다.
+     */
+    fun findAllByDeletedAtBefore(cutoff: Instant): List<User>
+
+    /**
+     * 계정 행을 바로 지운다(DB 의 ON DELETE CASCADE 가 기도제목·친구·댓글·알림을 함께 지운다).
+     * 엔티티 delete 대신 JPQL 을 쓰는 이유: 같은 트랜잭션에서 읽어 둔 기도제목 엔티티가 이 사용자를 참조하고 있어
+     * 영속성 컨텍스트 경유로 지우면 "삭제된 엔티티를 참조" 오류가 난다.
+     *
+     * @param id 지울 사용자.
+     * @return 지운 행 수(0 또는 1).
+     */
+    @Modifying
+    @Query("delete from User u where u.id = :id")
+    fun hardDelete(id: UUID): Int
 }

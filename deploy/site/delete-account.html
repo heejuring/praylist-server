@@ -1,0 +1,49 @@
+<!doctype html>
+<!--
+  파일 목적: 프레이리스트 계정 삭제 안내 페이지. 플레이 스토어 "데이터 보안" 섹션에 넣는 "계정 삭제 URL"이다(기획서 10).
+  앱을 지운 사람도 계정 삭제를 요청할 수 있어야 한다는 정책 때문에 웹으로도 둔다.
+  Caddy 가 https://{도메인}/delete-account 로 제공한다. 배포 전에 CONTACT_EMAIL 을 실제 값으로 바꾼다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>프레이리스트 계정 삭제</title>
+<style>
+  body { margin: 0; background: #FFFDF8; color: #44403A; font: 16px/1.7 system-ui, -apple-system, "Noto Sans KR", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 16px; }
+  h2 { font-size: 19px; margin: 28px 0 8px; }
+  .box { background: #FFFFFF; border: 1px solid #EDE8DF; border-radius: 12px; padding: 4px 16px; }
+  a { color: #2F7A48; }
+</style>
+</head>
+<body>
+<main>
+<h1>프레이리스트 계정 삭제</h1>
+
+<h2>앱에서 바로 삭제하기</h2>
+<div class="box">
+<ol>
+  <li>프레이리스트 앱을 열고 아래 탭의 "마이"를 누릅니다.</li>
+  <li>맨 아래 "계정 삭제"를 누르고 확인합니다.</li>
+</ol>
+</div>
+
+<h2>앱을 쓸 수 없을 때</h2>
+<div class="box">
+<p><a href="mailto:CONTACT_EMAIL?subject=%ED%94%84%EB%A0%88%EC%9D%B4%EB%A6%AC%EC%8A%A4%ED%8A%B8%20%EA%B3%84%EC%A0%95%20%EC%82%AD%EC%A0%9C%20%EC%9A%94%EC%B2%AD">CONTACT_EMAIL</a>로 "계정 삭제 요청"과 함께 로그인했던 Google 계정 이메일 또는 @아이디를 보내 주세요.
+본인 확인 후 7일 안에 삭제 처리하고 답장드립니다.</p>
+</div>
+
+<h2>삭제되는 것</h2>
+<ul>
+  <li>계정 정보(Google 계정 고유번호, 이메일, 닉네임, @아이디, 프로필 사진 주소)</li>
+  <li>모든 기도제목·사진·영상·기도 체크 기록·응답 기록</li>
+  <li>친구 관계, 함께 기도 연결, 내가 쓴 댓글, 알림, 알림 토큰</li>
+  <li>로그인 유지용 토큰</li>
+</ul>
+<p>삭제를 요청하면 계정이 바로 비활성화되고, 30일 유예 뒤 서버에서 완전히 지워집니다(유예 중 다시 로그인하면 취소됩니다). 장애 대비 백업에는 그 뒤 최대 7일 동안 남았다가 자동으로 지워집니다. 따로 보관하는 정보는 없습니다.</p>
+</main>
+</body>
+</html>

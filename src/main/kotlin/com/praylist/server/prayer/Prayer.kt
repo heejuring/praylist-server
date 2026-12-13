@@ -243,6 +243,12 @@ interface PrayerRepository : JpaRepository<Prayer, UUID> {
     fun findMySourceIds(ownerId: UUID, sourceIds: Collection<UUID>): List<UUID>
 
     /**
+     * @param owner 주인.
+     * @return 소프트 삭제된 것까지 포함한 그 사람의 모든 행. 계정 완전 삭제 때 파일을 지우기 위해 쓴다.
+     */
+    fun findAllByOwner(owner: User): List<Prayer>
+
+    /**
      * 두 사람 사이의 함께 기도 연결을 끊는다(친구 끊기). 한쪽이 가진 사본의 원본이 다른 쪽 것이면 source_prayer_id 를 비운다.
      *
      * @param a 한 사람.

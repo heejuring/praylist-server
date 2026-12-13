@@ -12,19 +12,29 @@ set -euo pipefail
 cd "$(dirname "$0")"
 set -a; source .env; set +a
 
+# 덤프에는 모든 사용자 데이터가 들어 있다. 나만 읽을 수 있는 임시 폴더(0700)에 만들고, 끝나면(실패해도) 지운다.
+umask 077
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
 STAMP=$(date +%Y%m%d-%H%M)
 FILE="praylist-$STAMP.sql.gz"
-docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U "$DB_USER" -d praylist | gzip > "/tmp/$FILE"
+docker compose -f docker-compose.prod.yml exec -T postgres pg_dump -U "$DB_USER" -d praylist | gzip > "$WORK/$FILE"
 
 # rclone 을 환경 변수만으로 R2(S3 호환)에 연결한다. 설정 파일을 VM 에 남기지 않는다.
+# 비밀값은 `-e 이름` 형태로 현재 환경에서 물려받게 해, `ps` 로 보이는 명령줄에 키가 찍히지 않게 한다.
+export RCLONE_CONFIG_R2_TYPE=s3
+export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+export RCLONE_CONFIG_R2_ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
 RCLONE_ENV=(
-  -e RCLONE_CONFIG_R2_TYPE=s3
-  -e RCLONE_CONFIG_R2_PROVIDER=Cloudflare
-  -e RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
-  -e RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
-  -e RCLONE_CONFIG_R2_ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+  -e RCLONE_CONFIG_R2_TYPE
+  -e RCLONE_CONFIG_R2_PROVIDER
+  -e RCLONE_CONFIG_R2_ACCESS_KEY_ID
+  -e RCLONE_CONFIG_R2_SECRET_ACCESS_KEY
+  -e RCLONE_CONFIG_R2_ENDPOINT
 )
-docker run --rm -v /tmp:/backup "${RCLONE_ENV[@]}" rclone/rclone copy "/backup/$FILE" "r2:$R2_BACKUP_BUCKET/"
+docker run --rm -v "$WORK:/backup:ro" "${RCLONE_ENV[@]}" rclone/rclone copy "/backup/$FILE" "r2:$R2_BACKUP_BUCKET/"
 docker run --rm "${RCLONE_ENV[@]}" rclone/rclone delete "r2:$R2_BACKUP_BUCKET/" --min-age 7d
-rm -f "/tmp/$FILE"
 echo "$(date -Is) 백업 완료: $FILE"

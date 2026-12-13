@@ -7,6 +7,7 @@
  */
 package com.praylist.server.prayer
 
+import com.praylist.server.media.MediaResponse
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import java.time.Instant
@@ -77,6 +78,7 @@ data class AnswerPrayerRequest(
  * @property checkedToday 기준 날짜에 체크했는지.
  * @property weekCheckCount 이번 주(월~기준일) 체크 횟수.
  * @property totalCheckCount 전체 체크 횟수.
+ * @property media 업로드가 끝난 사진·영상 목록(표시 순서). 없으면 빈 배열.
  */
 data class PrayerResponse(
     val id: UUID,
@@ -94,15 +96,17 @@ data class PrayerResponse(
     val checkedToday: Boolean,
     val weekCheckCount: Int,
     val totalCheckCount: Int,
+    val media: List<MediaResponse> = emptyList(),
 ) {
     /** 엔티티 → 응답 변환. */
     companion object {
         /**
          * @param prayer 엔티티.
          * @param stats 체크 집계.
+         * @param media 업로드가 끝난 사진·영상(표시 순서).
          * @return 응답 DTO.
          */
-        fun from(prayer: Prayer, stats: CheckStats) =
+        fun from(prayer: Prayer, stats: CheckStats, media: List<MediaResponse> = emptyList()) =
             PrayerResponse(
                 id = requireNotNull(prayer.id),
                 title = prayer.title,
@@ -119,6 +123,7 @@ data class PrayerResponse(
                 checkedToday = stats.checkedToday,
                 weekCheckCount = stats.weekCount,
                 totalCheckCount = stats.totalCount,
+                media = media,
             )
     }
 }

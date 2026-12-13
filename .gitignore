@@ -27,3 +27,6 @@ firebase-service-account*.json
 # 로그
 *.log
 logs/
+
+# local 저장소 모드의 업로드 파일(개발용). 운영은 R2.
+data/

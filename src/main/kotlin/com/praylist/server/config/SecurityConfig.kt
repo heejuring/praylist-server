@@ -55,6 +55,9 @@ class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, *PUBLIC_POST_PATHS)
                     .permitAll()
+                    // local 저장소 모드의 파일 업로드. URL 안의 HMAC 서명이 인증을 대신한다(MediaUploadController).
+                    .requestMatchers(HttpMethod.PUT, "/api/v1/media/upload/*")
+                    .permitAll()
                     .anyRequest()
                     .authenticated()
             }
@@ -88,6 +91,8 @@ class SecurityConfig {
                 "/v3/api-docs/**",
                 "/swagger-ui/**",
                 "/swagger-ui.html",
+                // local 저장소 모드의 사진·영상 다운로드. 경로의 난수 키가 열쇠 역할을 한다(MediaConfig).
+                "/media/**",
             )
 
         /**

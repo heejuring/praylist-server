@@ -8,6 +8,7 @@
  */
 package com.praylist.server.prayer
 
+import com.praylist.server.media.MediaService
 import com.praylist.server.user.User
 import com.praylist.server.user.UserRepository
 import org.springframework.http.HttpStatus
@@ -28,6 +29,7 @@ import java.util.UUID
  * @param checkRepository 체크 저장소.
  * @param userRepository 사용자 저장소(주인 조회).
  * @param accessPolicy 권한 규칙.
+ * @param mediaService 응답에 실을 사진·영상 목록.
  * @param clock 작성·수정 시각.
  */
 @Service
@@ -36,6 +38,7 @@ class PrayerService(
     private val checkRepository: PrayerCheckRepository,
     private val userRepository: UserRepository,
     private val accessPolicy: PrayerAccessPolicy,
+    private val mediaService: MediaService,
     private val clock: Clock,
 ) {
     /**
@@ -51,7 +54,8 @@ class PrayerService(
         val owner = userOrUnauthorized(userId)
         val prayers = prayerRepository.findAllByOwnerAndStatusAndDeletedAtIsNullOrderByIsPinnedDescCreatedAtDesc(owner, status)
         val stats = statsFor(userId, today ?: todayInKorea())
-        return prayers.map { PrayerResponse.from(it, stats[it.id] ?: CheckStats.empty(requireNotNull(it.id))) }
+        val media = mediaService.readyMediaByPrayer(prayers.map { requireNotNull(it.id) })
+        return prayers.map { PrayerResponse.from(it, stats[it.id] ?: CheckStats.empty(requireNotNull(it.id)), media[it.id].orEmpty()) }
     }
 
     /**
@@ -64,8 +68,8 @@ class PrayerService(
      */
     @Transactional(readOnly = true)
     fun get(userId: UUID, prayerId: UUID, today: LocalDate?): PrayerResponse {
-        val prayer = viewableOr404(userId, prayerId)
-        return PrayerResponse.from(prayer, statsFor(userId, today ?: todayInKorea())[prayerId] ?: CheckStats.empty(prayerId))
+        val prayer = prayerOr404(userId, prayerId, modify = false)
+        return response(prayer, userId, today)
     }
 
     /**
@@ -109,14 +113,14 @@ class PrayerService(
      */
     @Transactional
     fun update(userId: UUID, prayerId: UUID, request: UpdatePrayerRequest, today: LocalDate?): PrayerResponse {
-        val prayer = modifiableOr404(userId, prayerId)
+        val prayer = prayerOr404(userId, prayerId, modify = true)
         request.title?.let { prayer.title = it.trim() }
         request.content?.let { prayer.content = it.trim().ifEmpty { null } }
         request.category?.let { prayer.category = it }
         request.visibility?.let { prayer.visibility = it }
         request.isPinned?.let { prayer.isPinned = it }
         prayer.updatedAt = clock.instant()
-        return PrayerResponse.from(prayer, statsFor(userId, today ?: todayInKorea())[prayerId] ?: CheckStats.empty(prayerId))
+        return response(prayer, userId, today)
     }
 
     /**
@@ -147,7 +151,7 @@ class PrayerService(
      */
     @Transactional
     fun answer(userId: UUID, prayerId: UUID, request: AnswerPrayerRequest, today: LocalDate?): PrayerResponse {
-        val prayer = modifiableOr404(userId, prayerId)
+        val prayer = prayerOr404(userId, prayerId, modify = true)
         val now = clock.instant()
         if (prayer.status != PrayerStatus.ANSWERED) {
             prayer.status = PrayerStatus.ANSWERED
@@ -155,7 +159,7 @@ class PrayerService(
         }
         request.answerNote?.let { prayer.answerNote = it.trim().ifEmpty { null } }
         prayer.updatedAt = now
-        return PrayerResponse.from(prayer, statsFor(userId, today ?: todayInKorea())[prayerId] ?: CheckStats.empty(prayerId))
+        return response(prayer, userId, today)
     }
 
     /**
@@ -168,7 +172,7 @@ class PrayerService(
      */
     @Transactional
     fun check(userId: UUID, prayerId: UUID, date: LocalDate): Boolean {
-        val prayer = modifiableOr404(userId, prayerId)
+        val prayer = prayerOr404(userId, prayerId, modify = true)
         if (checkRepository.existsByPrayerIdAndUserIdAndCheckedOn(requireNotNull(prayer.id), userId, date)) return false
         checkRepository.save(PrayerCheck(prayerId = prayerId, userId = userId, checkedOn = date, createdAt = clock.instant()))
         return true
@@ -183,7 +187,7 @@ class PrayerService(
      */
     @Transactional
     fun uncheck(userId: UUID, prayerId: UUID, date: LocalDate) {
-        modifiableOr404(userId, prayerId)
+        prayerOr404(userId, prayerId, modify = true)
         checkRepository.deleteByPrayerIdAndUserIdAndCheckedOn(prayerId, userId, date)
     }
 
@@ -202,15 +206,18 @@ class PrayerService(
         }
     }
 
-    private fun viewableOr404(userId: UUID, prayerId: UUID): Prayer {
-        val prayer = prayerRepository.findById(prayerId).orElse(null) ?: throw notFound()
-        if (!accessPolicy.canView(userId, prayer)) throw notFound()
-        return prayer
+    /** 상세·수정·응답 처리의 공통 응답 만들기: 집계 + 미디어. */
+    private fun response(prayer: Prayer, userId: UUID, today: LocalDate?): PrayerResponse {
+        val prayerId = requireNotNull(prayer.id)
+        val stats = statsFor(userId, today ?: todayInKorea())[prayerId] ?: CheckStats.empty(prayerId)
+        return PrayerResponse.from(prayer, stats, mediaService.readyMediaByPrayer(listOf(prayerId))[prayerId].orEmpty())
     }
 
-    private fun modifiableOr404(userId: UUID, prayerId: UUID): Prayer {
+    /** 기도제목을 읽되, 없거나 권한이 없으면 404. [modify] 가 true 면 주인 권한(수정·삭제), 아니면 볼 권한만 본다. */
+    private fun prayerOr404(userId: UUID, prayerId: UUID, modify: Boolean): Prayer {
         val prayer = prayerRepository.findById(prayerId).orElse(null) ?: throw notFound()
-        if (!accessPolicy.canModify(userId, prayer)) throw notFound()
+        val allowed = if (modify) accessPolicy.canModify(userId, prayer) else accessPolicy.canView(userId, prayer)
+        if (!allowed) throw notFound()
         return prayer
     }
 

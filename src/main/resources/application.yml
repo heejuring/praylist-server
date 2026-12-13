@@ -76,6 +76,24 @@ praylist:
       # 프레이리스트 전용 클라이언트가 아직 없어 임시로 진도카드 프로젝트의 ID 를 기본값으로 둔다(Sprint 1 미결 사항).
       client-id: ${GOOGLE_CLIENT_ID:838065936541-7jubsmkgv6e6b53u7eh86168a2tkmk8g.apps.googleusercontent.com}
 
+  media:
+    # 사진·영상 저장소. local=서버 디스크(개발), r2=Cloudflare R2(운영, Sprint 6 에 전환).
+    storage: ${MEDIA_STORAGE:local}
+    # 앱(폰)이 접근할 수 있는 이 서버의 주소. local 모드의 업로드·다운로드 URL 앞부분이 된다.
+    # 폰에서 테스트할 땐 PC 의 와이파이 IP(예: http://192.168.0.10:8080) 또는 adb reverse 면 localhost 그대로.
+    public-base-url: ${MEDIA_PUBLIC_BASE_URL:http://localhost:8080}
+    max-image-size: 10MB
+    max-video-size: 100MB
+    max-per-prayer: 4
+    local:
+      dir: ${MEDIA_LOCAL_DIR:./data/media}
+    r2:
+      account-id: ${R2_ACCOUNT_ID:}
+      access-key-id: ${R2_ACCESS_KEY_ID:}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY:}
+      bucket: ${R2_BUCKET:praylist-media}
+      public-base-url: ${R2_PUBLIC_BASE_URL:}
+
 logging:
   level:
     root: INFO

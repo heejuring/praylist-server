@@ -79,6 +79,8 @@ data class AnswerPrayerRequest(
  * @property weekCheckCount 이번 주(월~기준일) 체크 횟수.
  * @property totalCheckCount 전체 체크 횟수.
  * @property media 업로드가 끝난 사진·영상 목록(표시 순서). 없으면 빈 배열.
+ * @property source "함께 기도하기"로 가져온 사본이면 원본 정보. 원본이 지워졌거나 볼 수 없으면 null.
+ * @property coPrayerCount 이 기도제목을 함께 기도하는 사람 수(살아 있는 사본 개수). 내 원본에만 의미 있다.
  */
 data class PrayerResponse(
     val id: UUID,
@@ -97,6 +99,8 @@ data class PrayerResponse(
     val weekCheckCount: Int,
     val totalCheckCount: Int,
     val media: List<MediaResponse> = emptyList(),
+    val source: SourceInfo? = null,
+    val coPrayerCount: Int = 0,
 ) {
     /** 엔티티 → 응답 변환. */
     companion object {
@@ -104,26 +108,50 @@ data class PrayerResponse(
          * @param prayer 엔티티.
          * @param stats 체크 집계.
          * @param media 업로드가 끝난 사진·영상(표시 순서).
+         * @param source 이 기도제목이 "함께 기도하기" 사본이면 원본 정보.
+         * @param coPrayerCount 이 기도제목을 함께 기도하는 사람 수(사본 개수).
          * @return 응답 DTO.
          */
-        fun from(prayer: Prayer, stats: CheckStats, media: List<MediaResponse> = emptyList()) =
-            PrayerResponse(
-                id = requireNotNull(prayer.id),
-                title = prayer.title,
-                content = prayer.content,
-                category = prayer.category,
-                visibility = prayer.visibility,
-                isPinned = prayer.isPinned,
-                status = prayer.status,
-                answeredAt = prayer.answeredAt,
-                answerNote = prayer.answerNote,
-                sourcePrayerId = prayer.sourcePrayerId,
-                createdAt = prayer.createdAt,
-                updatedAt = prayer.updatedAt,
-                checkedToday = stats.checkedToday,
-                weekCheckCount = stats.weekCount,
-                totalCheckCount = stats.totalCount,
-                media = media,
-            )
+        fun from(
+            prayer: Prayer,
+            stats: CheckStats,
+            media: List<MediaResponse> = emptyList(),
+            source: SourceInfo? = null,
+            coPrayerCount: Int = 0,
+        ) = PrayerResponse(
+            id = requireNotNull(prayer.id),
+            title = prayer.title,
+            content = prayer.content,
+            category = prayer.category,
+            visibility = prayer.visibility,
+            isPinned = prayer.isPinned,
+            status = prayer.status,
+            answeredAt = prayer.answeredAt,
+            answerNote = prayer.answerNote,
+            sourcePrayerId = prayer.sourcePrayerId,
+            createdAt = prayer.createdAt,
+            updatedAt = prayer.updatedAt,
+            checkedToday = stats.checkedToday,
+            weekCheckCount = stats.weekCount,
+            totalCheckCount = stats.totalCount,
+            media = media,
+            source = source,
+            coPrayerCount = coPrayerCount,
+        )
     }
 }
+
+/**
+ * "함께 기도하기" 사본이 가리키는 원본 정보.
+ *
+ * @property prayerId 원본 기도제목.
+ * @property ownerHandle 원본 주인의 @아이디.
+ * @property ownerDisplayName 원본 주인의 닉네임.
+ * @property status 원본 상태(응답받았으면 사본 화면에 ✨ 표시).
+ */
+data class SourceInfo(
+    val prayerId: UUID,
+    val ownerHandle: String,
+    val ownerDisplayName: String,
+    val status: PrayerStatus,
+)

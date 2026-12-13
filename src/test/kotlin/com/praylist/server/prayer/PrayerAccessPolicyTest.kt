@@ -50,8 +50,8 @@ class PrayerAccessPolicyTest {
     }
 
     @Test
-    fun `친구 모듈이 없으면(null) 친구 공개도 남에게는 보이지 않는다`() {
-        val noFriends = PrayerAccessPolicy(friendshipChecker = null)
+    fun `친구 모듈이 아무도 친구가 아니라고 하면 친구 공개도 남에게는 보이지 않는다`() {
+        val noFriends = PrayerAccessPolicy(friendshipChecker = { _, _ -> false })
         assertFalse(noFriends.canView(friendId, prayer(PrayerVisibility.FRIENDS)))
     }
 

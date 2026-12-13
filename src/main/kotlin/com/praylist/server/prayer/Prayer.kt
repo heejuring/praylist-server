@@ -22,7 +22,10 @@ import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 import java.util.UUID
 
@@ -192,4 +195,58 @@ interface PrayerRepository : JpaRepository<Prayer, UUID> {
      * @return 정렬된 목록.
      */
     fun findAllByOwnerAndStatusAndDeletedAtIsNullOrderByIsPinnedDescCreatedAtDesc(owner: User, status: PrayerStatus): List<Prayer>
+
+    /**
+     * @param ownerId 나.
+     * @param sourcePrayerId 원본.
+     * @return 내가 그 원본의 살아 있는 사본을 이미 갖고 있는지.
+     */
+    fun existsByOwnerIdAndSourcePrayerIdAndDeletedAtIsNull(ownerId: UUID, sourcePrayerId: UUID): Boolean
+
+    /**
+     * 친구 피드: 주인이 친구들 중 하나이고, 기도 중이며, 공개 범위가 허용된 기도제목. 최신순.
+     *
+     * @param ownerIds 친구 ID 들.
+     * @param status 기도 중.
+     * @param visibilities 친구 공개·전체 공개.
+     * @param page 개수 제한.
+     * @return 기도제목.
+     */
+    @Query(
+        "select p from Prayer p join fetch p.owner where p.owner.id in :ownerIds and p.status = :status " +
+            "and p.visibility in :visibilities and p.deletedAt is null order by p.createdAt desc",
+    )
+    fun findFeed(ownerIds: Collection<UUID>, status: PrayerStatus, visibilities: Collection<PrayerVisibility>, page: Pageable): List<Prayer>
+
+    /**
+     * @param sourceIds 원본들.
+     * @return [원본 ID, 살아 있는 사본 개수] 행들.
+     */
+    @Query(
+        "select p.sourcePrayerId, count(p) from Prayer p where p.sourcePrayerId in :sourceIds and p.deletedAt is null " +
+            "group by p.sourcePrayerId",
+    )
+    fun countCoPrayers(sourceIds: Collection<UUID>): List<Array<Any>>
+
+    /**
+     * @param ownerId 나.
+     * @param sourceIds 원본 후보들.
+     * @return 그중 내가 살아 있는 사본을 가진 원본 ID.
+     */
+    @Query("select p.sourcePrayerId from Prayer p where p.owner.id = :ownerId and p.sourcePrayerId in :sourceIds and p.deletedAt is null")
+    fun findMySourceIds(ownerId: UUID, sourceIds: Collection<UUID>): List<UUID>
+
+    /**
+     * 두 사람 사이의 함께 기도 연결을 끊는다(친구 끊기). 한쪽이 가진 사본의 원본이 다른 쪽 것이면 source_prayer_id 를 비운다.
+     *
+     * @param a 한 사람.
+     * @param b 다른 사람.
+     * @return 바뀐 행 수.
+     */
+    @Modifying
+    @Query(
+        "update Prayer p set p.sourcePrayerId = null where p.sourcePrayerId in " +
+            "(select s.id from Prayer s where (s.owner.id = :a and p.owner.id = :b) or (s.owner.id = :b and p.owner.id = :a))",
+    )
+    fun unlinkCoPrayersBetween(a: UUID, b: UUID): Int
 }

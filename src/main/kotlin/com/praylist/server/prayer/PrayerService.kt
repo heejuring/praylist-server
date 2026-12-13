@@ -30,6 +30,7 @@ import java.util.UUID
  * @param userRepository 사용자 저장소(주인 조회).
  * @param accessPolicy 권한 규칙.
  * @param mediaService 응답에 실을 사진·영상 목록.
+ * @param coPrayService 함께 기도 연결 정보(원본·사본 수).
  * @param clock 작성·수정 시각.
  */
 @Service
@@ -39,6 +40,7 @@ class PrayerService(
     private val userRepository: UserRepository,
     private val accessPolicy: PrayerAccessPolicy,
     private val mediaService: MediaService,
+    private val coPrayService: CoPrayService,
     private val clock: Clock,
 ) {
     /**
@@ -53,9 +55,15 @@ class PrayerService(
     fun list(userId: UUID, status: PrayerStatus, today: LocalDate?): List<PrayerResponse> {
         val owner = userOrUnauthorized(userId)
         val prayers = prayerRepository.findAllByOwnerAndStatusAndDeletedAtIsNullOrderByIsPinnedDescCreatedAtDesc(owner, status)
-        val stats = statsFor(userId, today ?: todayInKorea())
-        val media = mediaService.readyMediaByPrayer(prayers.map { requireNotNull(it.id) })
-        return prayers.map { PrayerResponse.from(it, stats[it.id] ?: CheckStats.empty(requireNotNull(it.id)), media[it.id].orEmpty()) }
+        val stats = statsFor(userId, today)
+        val ids = prayers.map { requireNotNull(it.id) }
+        val media = mediaService.readyMediaByPrayer(ids)
+        val sources = coPrayService.sourcesFor(userId, prayers)
+        val counts = coPrayService.coPrayerCounts(ids)
+        return prayers.map {
+            val id = requireNotNull(it.id)
+            PrayerResponse.from(it, stats[id] ?: CheckStats.empty(id), media[id].orEmpty(), sources[id], counts[id] ?: 0)
+        }
     }
 
     /**
@@ -194,7 +202,9 @@ class PrayerService(
     }
 
     /** 사용자별 체크 집계를 기도제목 id 로 묶는다. */
-    private fun statsFor(userId: UUID, today: LocalDate): Map<UUID, CheckStats> {
+    private fun statsFor(userId: UUID, requestedToday: LocalDate?): Map<UUID, CheckStats> {
+        // 앱이 날짜를 안 보내면 한국 시간 기준 오늘로 집계한다.
+        val today = requestedToday ?: LocalDate.now(clock.withZone(KOREA))
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         return checkRepository.aggregateByUser(userId, today, weekStart).associate { row ->
             val prayerId = row[0] as UUID
@@ -208,11 +218,29 @@ class PrayerService(
         }
     }
 
-    /** 상세·수정·응답 처리의 공통 응답 만들기: 집계 + 미디어. */
+    /**
+     * 친구의 기도제목을 내 리스트로 가져온다("함께 기도하기").
+     *
+     * @param userId 나.
+     * @param sourceId 원본.
+     * @param today 기준 날짜.
+     * @return 만들어진 내 사본.
+     */
+    @Transactional
+    fun coPray(userId: UUID, sourceId: UUID, today: LocalDate?): PrayerResponse =
+        response(coPrayService.coPray(userId, sourceId), userId, today)
+
+    /** 상세·수정·응답 처리의 공통 응답 만들기: 집계 + 미디어 + 함께 기도 정보. */
     private fun response(prayer: Prayer, userId: UUID, today: LocalDate?): PrayerResponse {
         val prayerId = requireNotNull(prayer.id)
-        val stats = statsFor(userId, today ?: todayInKorea())[prayerId] ?: CheckStats.empty(prayerId)
-        return PrayerResponse.from(prayer, stats, mediaService.readyMediaByPrayer(listOf(prayerId))[prayerId].orEmpty())
+        val stats = statsFor(userId, today)[prayerId] ?: CheckStats.empty(prayerId)
+        return PrayerResponse.from(
+            prayer,
+            stats,
+            mediaService.readyMediaByPrayer(listOf(prayerId))[prayerId].orEmpty(),
+            coPrayService.sourcesFor(userId, listOf(prayer))[prayerId],
+            coPrayService.coPrayerCounts(listOf(prayerId))[prayerId] ?: 0,
+        )
     }
 
     /** 기도제목을 읽되, 없거나 권한이 없으면 404. [modify] 가 true 면 주인 권한(수정·삭제), 아니면 볼 권한만 본다. */
@@ -227,8 +255,6 @@ class PrayerService(
         userRepository.findById(userId).orElseThrow { ResponseStatusException(HttpStatus.UNAUTHORIZED) }
 
     private fun notFound() = ResponseStatusException(HttpStatus.NOT_FOUND)
-
-    private fun todayInKorea(): LocalDate = LocalDate.now(clock.withZone(KOREA))
 
     /** 상수. */
     companion object {

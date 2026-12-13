@@ -95,4 +95,10 @@ interface UserRepository : JpaRepository<User, UUID> {
      * @return 쓰는 사람이 있으면 true.
      */
     fun existsByHandleIgnoreCase(handle: String): Boolean
+
+    /**
+     * @param handle @아이디(대소문자 무관).
+     * @return 그 아이디의 사용자. 없으면 null.
+     */
+    fun findByHandleIgnoreCase(handle: String): User?
 }

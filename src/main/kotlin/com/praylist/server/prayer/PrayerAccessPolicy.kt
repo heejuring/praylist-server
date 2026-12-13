@@ -37,7 +37,7 @@ fun interface FriendshipChecker {
  */
 @Component
 class PrayerAccessPolicy(
-    private val friendshipChecker: FriendshipChecker?,
+    private val friendshipChecker: FriendshipChecker,
 ) {
     /**
      * @param userId 요청한 사람.
@@ -50,7 +50,7 @@ class PrayerAccessPolicy(
         return when {
             ownerId == userId -> true
             prayer.visibility == PrayerVisibility.PUBLIC -> true
-            prayer.visibility == PrayerVisibility.FRIENDS -> friendshipChecker?.areFriends(userId, ownerId) ?: false
+            prayer.visibility == PrayerVisibility.FRIENDS -> friendshipChecker.areFriends(userId, ownerId)
             else -> false
         }
     }

@@ -155,6 +155,29 @@ class PrayerController(
     ): PrayerResponse = service.answer(jwt.userId(), id, request ?: AnswerPrayerRequest(), date)
 
     /**
+     * 친구의 기도제목을 내 리스트로 가져온다.
+     *
+     * @param jwt 인증된 사용자.
+     * @param id 원본 기도제목.
+     * @param date 기기 로컬 날짜(집계 기준).
+     * @return 만들어진 내 사본.
+     */
+    @Operation(
+        summary = "함께 기도하기",
+        description = "친구의 공개 기도제목을 내 리스트로 가져온다(중보·비공개로 시작). 원본과 연결돼 내 체크가 원본 주인에게 알려진다.",
+    )
+    @ApiResponse(responseCode = "201", description = "내 사본이 만들어짐")
+    @ApiResponse(responseCode = "400", description = "내 것이거나 이미 응답받은 기도제목")
+    @ApiResponse(responseCode = "409", description = "이미 함께 기도 중")
+    @PostMapping("/{id}/co-pray")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun coPray(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable id: UUID,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
+    ): PrayerResponse = service.coPray(jwt.userId(), id, date)
+
+    /**
      * "오늘 기도했어요" 체크.
      *
      * @param jwt 인증된 사용자.

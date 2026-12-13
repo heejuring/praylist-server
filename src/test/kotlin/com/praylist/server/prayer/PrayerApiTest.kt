@@ -136,7 +136,7 @@ class PrayerApiTest {
     }
 
     @Test
-    fun `남의 기도제목은 비공개든 친구 공개든(아직 친구 기능 전) 404 이고, 수정·체크·삭제도 404 다`() {
+    fun `친구가 아닌 남의 기도제목은 비공개든 친구 공개든 404 이고, 수정·체크·삭제도 404 다`() {
         val privateId = id(create(friend, """{"title":"비밀","category":"personal"}"""))
         val friendsId = id(create(friend, """{"title":"친구 공개","category":"personal","visibility":"friends"}"""))
 

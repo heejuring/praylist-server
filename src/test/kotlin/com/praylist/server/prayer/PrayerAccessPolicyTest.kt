@@ -16,8 +16,13 @@ class PrayerAccessPolicyTest {
     private val ownerId = UUID.randomUUID()
     private val friendId = UUID.randomUUID()
     private val strangerId = UUID.randomUUID()
+    private val blockedId: UUID = UUID.randomUUID()
     private val owner = user(ownerId)
-    private val policy = PrayerAccessPolicy(friendshipChecker = { a, b -> setOf(a, b) == setOf(ownerId, friendId) })
+    private val policy =
+        PrayerAccessPolicy(
+            friendshipChecker = { a, b -> setOf(a, b) == setOf(ownerId, friendId) },
+            blockChecker = { a, b -> setOf(a, b) == setOf(ownerId, blockedId) },
+        )
 
     @Test
     fun `주인은 공개 범위와 상관없이 보고 고칠 수 있다`() {
@@ -37,6 +42,12 @@ class PrayerAccessPolicyTest {
     }
 
     @Test
+    fun `차단 관계면 전체 공개 기도제목도 보이지 않는다`() {
+        assertFalse(policy.canView(blockedId, prayer(PrayerVisibility.PUBLIC)))
+        assertTrue(policy.canView(strangerId, prayer(PrayerVisibility.PUBLIC)))
+    }
+
+    @Test
     fun `주인이 아니면 공개 범위와 상관없이 고칠 수 없다`() {
         assertFalse(policy.canModify(friendId, prayer(PrayerVisibility.PUBLIC)))
         assertFalse(policy.canModify(strangerId, prayer(PrayerVisibility.PUBLIC)))
@@ -51,7 +62,7 @@ class PrayerAccessPolicyTest {
 
     @Test
     fun `친구 모듈이 아무도 친구가 아니라고 하면 친구 공개도 남에게는 보이지 않는다`() {
-        val noFriends = PrayerAccessPolicy(friendshipChecker = { _, _ -> false })
+        val noFriends = PrayerAccessPolicy(friendshipChecker = { _, _ -> false }, blockChecker = { _, _ -> false })
         assertFalse(noFriends.canView(friendId, prayer(PrayerVisibility.FRIENDS)))
     }
 

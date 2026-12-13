@@ -9,6 +9,7 @@
 package com.praylist.server.prayer
 
 import com.praylist.server.media.MediaService
+import com.praylist.server.notification.NotificationService
 import com.praylist.server.user.User
 import com.praylist.server.user.UserRepository
 import org.springframework.http.HttpStatus
@@ -31,9 +32,11 @@ import java.util.UUID
  * @param accessPolicy 권한 규칙.
  * @param mediaService 응답에 실을 사진·영상 목록.
  * @param coPrayService 함께 기도 연결 정보(원본·사본 수).
+ * @param notificationService 체크·응답 알림.
  * @param clock 작성·수정 시각.
  */
 @Service
+@Suppress("LongParameterList") // 기도제목은 앱의 중심이라 미디어·함께 기도·알림 모듈과 모두 맞닿는다. 묶음 객체를 만들면 오히려 읽기 어렵다.
 class PrayerService(
     private val prayerRepository: PrayerRepository,
     private val checkRepository: PrayerCheckRepository,
@@ -41,6 +44,7 @@ class PrayerService(
     private val accessPolicy: PrayerAccessPolicy,
     private val mediaService: MediaService,
     private val coPrayService: CoPrayService,
+    private val notificationService: NotificationService,
     private val clock: Clock,
 ) {
     /**
@@ -166,6 +170,8 @@ class PrayerService(
         if (prayer.status != PrayerStatus.ANSWERED) {
             prayer.status = PrayerStatus.ANSWERED
             prayer.answeredAt = now
+            // 이 기도제목을 함께 기도하던 사람들에게 소식을 보낸다.
+            notificationService.answered(prayer)
         }
         request.answerNote?.let { prayer.answerNote = it.trim().ifEmpty { null } }
         prayer.updatedAt = now
@@ -178,13 +184,15 @@ class PrayerService(
      * @param userId 요청한 사람.
      * @param prayerId 대상.
      * @param date 체크 날짜(기기 로컬).
-     * @return 새로 만들어졌으면 true, 이미 있었으면 false. 알림(Sprint 4)은 새로 만들어졌을 때만 보낸다.
+     * @return 새로 만들어졌으면 true, 이미 있었으면 false. 알림은 새로 만들어졌을 때만 보낸다.
      */
     @Transactional
     fun check(userId: UUID, prayerId: UUID, date: LocalDate): Boolean {
         val prayer = prayerOr404(userId, prayerId, modify = true)
         if (checkRepository.existsByPrayerIdAndUserIdAndCheckedOn(requireNotNull(prayer.id), userId, date)) return false
         checkRepository.save(PrayerCheck(prayerId = prayerId, userId = userId, checkedOn = date, createdAt = clock.instant()))
+        // 함께 기도하기 사본이면 원본 주인에게 "○○님이 기도했어요".
+        if (prayer.sourcePrayerId != null) notificationService.prayed(prayer, userId)
         return true
     }
 

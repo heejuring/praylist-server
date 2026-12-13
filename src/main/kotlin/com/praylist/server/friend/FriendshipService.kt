@@ -9,8 +9,10 @@
  */
 package com.praylist.server.friend
 
+import com.praylist.server.notification.NotificationService
 import com.praylist.server.prayer.FriendshipChecker
 import com.praylist.server.prayer.PrayerRepository
+import com.praylist.server.safety.BlockService
 import com.praylist.server.user.User
 import com.praylist.server.user.UserRepository
 import org.springframework.http.HttpStatus
@@ -26,6 +28,8 @@ import java.util.UUID
  * @param friendships 관계 저장소.
  * @param users 사용자 저장소.
  * @param prayers 기도제목(친구 끊을 때 연결 해제).
+ * @param blockService 차단 관계 확인.
+ * @param notificationService 신청·수락 알림.
  * @param clock 시각.
  */
 @Service
@@ -33,6 +37,8 @@ class FriendshipService(
     private val friendships: FriendshipRepository,
     private val users: UserRepository,
     private val prayers: PrayerRepository,
+    private val blockService: BlockService,
+    private val notificationService: NotificationService,
     private val clock: Clock,
 ) : FriendshipChecker {
     @Transactional(readOnly = true)
@@ -58,6 +64,9 @@ class FriendshipService(
         if (target == null || target.deletedAt != null) throw notFound()
         val targetId = requireNotNull(target.id)
         if (targetId == userId) return UserSearchResponse(UserSummary.from(target), Relation.SELF, null)
+        // 내가 차단한 사람은 "차단 해제" 버튼을 위해 돌려주고, 나를 차단한 사람은 없는 것처럼 404.
+        if (blockService.hasBlocked(userId, targetId)) return UserSearchResponse(UserSummary.from(target), Relation.BLOCKED, null)
+        if (blockService.isBlocked(userId, targetId)) throw notFound()
         val row = friendships.findBetween(userId, targetId).maxByOrNull { it.status.ordinal }
         val relation =
             when {
@@ -83,19 +92,24 @@ class FriendshipService(
         val problem =
             when (target.relation) {
                 Relation.SELF -> HttpStatus.BAD_REQUEST to "나 자신에게는 신청할 수 없다"
+                Relation.BLOCKED -> HttpStatus.FORBIDDEN to "차단한 사람에게는 신청할 수 없다"
                 Relation.OUTGOING -> HttpStatus.CONFLICT to "이미 신청했다"
                 Relation.FRIENDS -> HttpStatus.CONFLICT to "이미 친구다"
                 else -> null
             }
         if (problem != null) throw ResponseStatusException(problem.first, problem.second)
         val now = clock.instant()
+        val me = userOr404(userId)
         val row =
             if (target.relation == Relation.INCOMING) {
+                // 상대가 먼저 신청해 뒀다 → 바로 친구. 상대에게는 "수락됐어요" 알림.
+                notificationService.friendAccepted(target.user.id, me)
                 friendships.findById(requireNotNull(target.requestId)).orElseThrow().apply {
                     status = FriendshipStatus.ACCEPTED
                     respondedAt = now
                 }
             } else {
+                notificationService.friendRequested(target.user.id, me)
                 friendships.save(Friendship(userId, target.user.id, FriendshipStatus.PENDING, now, null))
             }
         return FriendRequestResponse(requireNotNull(row.id), target.user, incoming = false, createdAt = row.createdAt)
@@ -115,6 +129,7 @@ class FriendshipService(
         val now = clock.instant()
         row.status = FriendshipStatus.ACCEPTED
         row.respondedAt = now
+        notificationService.friendAccepted(row.requesterId, userOr404(userId))
         return FriendResponse(summaryOf(row.requesterId), now)
     }
 

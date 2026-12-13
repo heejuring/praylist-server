@@ -204,6 +204,12 @@ interface PrayerRepository : JpaRepository<Prayer, UUID> {
     fun existsByOwnerIdAndSourcePrayerIdAndDeletedAtIsNull(ownerId: UUID, sourcePrayerId: UUID): Boolean
 
     /**
+     * @param sourcePrayerId 원본.
+     * @return 그 원본의 살아 있는 사본들(응답 알림 대상).
+     */
+    fun findAllBySourcePrayerIdAndDeletedAtIsNull(sourcePrayerId: UUID): List<Prayer>
+
+    /**
      * 친구 피드: 주인이 친구들 중 하나이고, 기도 중이며, 공개 범위가 허용된 기도제목. 최신순.
      *
      * @param ownerIds 친구 ID 들.

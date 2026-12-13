@@ -68,6 +68,8 @@ dependencies {
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1") // Swagger UI 자동 생성 (Boot 4용 3.x)
 
     // ---- 사진·영상 저장소 (Cloudflare R2 = S3 호환) ----
+    // FCM HTTP v1 호출용 OAuth2 액세스 토큰(서비스 계정). 설정이 비어 있으면 쓰지 않는다
+    implementation("com.google.auth:google-auth-library-oauth2-http:1.60.0")
     implementation("software.amazon.awssdk:s3:2.60.4") // presigned URL 발급·HEAD/DELETE. local 모드에서는 쓰지 않는다
 
     // ---- 개발 편의 --------------------------------------------------------------------

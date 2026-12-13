@@ -94,6 +94,11 @@ praylist:
       bucket: ${R2_BUCKET:praylist-media}
       public-base-url: ${R2_PUBLIC_BASE_URL:}
 
+  push:
+    fcm:
+      # Firebase 콘솔 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키. 비어 있으면 푸시는 로그만 남긴다(개발·CI).
+      service-account-file: ${FCM_SERVICE_ACCOUNT_FILE:}
+
 logging:
   level:
     root: INFO

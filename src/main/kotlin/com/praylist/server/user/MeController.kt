@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalTime
@@ -43,6 +44,7 @@ import java.util.UUID
  * @property email 구글 이메일.
  * @property reminderEnabled 데일리 리마인더 on/off.
  * @property reminderTime 리마인더 시각("21:00").
+ * @property notifPrefs 알림 종류별 on/off. 키: prayed · answered · comment · friend. 없는 키는 켠 것.
  * @property createdAt 가입 시각.
  */
 data class ProfileResponse(
@@ -53,6 +55,7 @@ data class ProfileResponse(
     val email: String,
     val reminderEnabled: Boolean,
     val reminderTime: LocalTime,
+    val notifPrefs: Map<String, Boolean>,
     val createdAt: Instant,
 )
 
@@ -63,6 +66,7 @@ data class ProfileResponse(
  * @property displayName 새 닉네임. 1~50자.
  * @property reminderEnabled 리마인더 on/off.
  * @property reminderTime 리마인더 시각.
+ * @property notifPrefs 바꿀 알림 설정. 보낸 키만 덮어쓴다(예: {"comment": false}).
  */
 data class UpdateProfileRequest(
     @field:Pattern(regexp = "^[a-z0-9_]{3,30}$", message = "아이디는 소문자 영문·숫자·밑줄 3~30자")
@@ -71,6 +75,7 @@ data class UpdateProfileRequest(
     val displayName: String? = null,
     val reminderEnabled: Boolean? = null,
     val reminderTime: LocalTime? = null,
+    val notifPrefs: Map<String, Boolean>? = null,
 )
 
 /**
@@ -79,6 +84,7 @@ data class UpdateProfileRequest(
  * @param userRepository 사용자 저장소.
  * @param refreshTokenRepository 탈퇴 때 토큰을 모두 폐기한다.
  * @param clock 수정·탈퇴 시각.
+ * @param jsonMapper notif_prefs JSON ↔ Map.
  */
 @RestController
 @RequestMapping("/api/v1/me")
@@ -87,6 +93,7 @@ class MeController(
     private val userRepository: UserRepository,
     private val refreshTokenRepository: RefreshTokenRepository,
     private val clock: Clock,
+    private val jsonMapper: JsonMapper,
 ) {
     /**
      * 내 프로필을 돌려준다.
@@ -128,6 +135,7 @@ class MeController(
         request.displayName?.let { user.displayName = it.trim() }
         request.reminderEnabled?.let { user.reminderEnabled = it }
         request.reminderTime?.let { user.reminderTime = it }
+        request.notifPrefs?.let { changes -> user.notifPrefs = jsonMapper.writeValueAsString(prefsOf(user) + changes) }
         user.updatedAt = clock.instant()
         return userRepository.save(user).toResponse()
     }
@@ -165,6 +173,13 @@ class MeController(
             email = email,
             reminderEnabled = reminderEnabled,
             reminderTime = reminderTime,
+            notifPrefs = prefsOf(this),
             createdAt = createdAt,
         )
+
+    /** notif_prefs JSON → Map. 깨져 있으면 빈 Map(= 모두 켬). */
+    private fun prefsOf(user: User): Map<String, Boolean> =
+        runCatching {
+            jsonMapper.readTree(user.notifPrefs).properties().associate { (key, value) -> key to value.asBoolean() }
+        }.getOrDefault(emptyMap())
 }

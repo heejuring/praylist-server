@@ -63,6 +63,19 @@ springdoc:
     path: /swagger-ui.html
     operations-sorter: method # GET → POST 순으로 정렬해 읽기 쉽게
 
+praylist:
+  auth:
+    # 우리 서버가 발급하는 JWT(access 토큰)의 서명 키(HS256, 32바이트 이상). 로컬 기본값은 개발용이며
+    # 운영에서는 반드시 JWT_SECRET 환경 변수로 덮어쓴다(Sprint 6 .env). 키가 바뀌면 모든 access 토큰이 무효가 된다.
+    jwt-secret: ${JWT_SECRET:local-dev-only-jwt-secret-do-not-use-in-prod}
+    access-token-ttl: 30m # 기획서 07: access 30분
+    refresh-token-ttl: 30d # 기획서 07: refresh 30일
+    google:
+      # 구글 클라우드 "웹 애플리케이션" OAuth 클라이언트 ID. 비밀이 아닌 공개 식별자다(앱 APK 안에도 들어 있다).
+      # 앱이 같은 값을 serverClientId 로 보내고, 서버는 ID 토큰의 aud 가 이 값인지 확인한다.
+      # 프레이리스트 전용 클라이언트가 아직 없어 임시로 진도카드 프로젝트의 ID 를 기본값으로 둔다(Sprint 1 미결 사항).
+      client-id: ${GOOGLE_CLIENT_ID:838065936541-7jubsmkgv6e6b53u7eh86168a2tkmk8g.apps.googleusercontent.com}
+
 logging:
   level:
     root: INFO

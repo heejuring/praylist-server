@@ -1,0 +1,230 @@
+/*
+ * 파일 목적: 기도제목 업무 규칙 — 작성·수정·소프트 삭제·응답 처리·오늘 체크. (기획서 02 기능 정의, 04 플로우 A)
+ *
+ * 이 파일이 존재하는 이유:
+ *  - 컨트롤러는 HTTP 만 알고, 권한은 [PrayerAccessPolicy] 가, 집계는 [PrayerCheckRepository] 가 맡는다.
+ *    "응답 처리하면 홈에서 사라진다", "체크는 하루 1회" 같은 규칙은 여기 한곳에 둔다.
+ *  - 모든 공개 메서드는 트랜잭션 안에서 돌아 엔티티의 지연 로딩(owner)이 안전하다.
+ */
+package com.praylist.server.prayer
+
+import com.praylist.server.user.User
+import com.praylist.server.user.UserRepository
+import org.springframework.http.HttpStatus
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.server.ResponseStatusException
+import java.time.Clock
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
+import java.util.UUID
+
+/**
+ * 기도제목 서비스.
+ *
+ * @param prayerRepository 기도제목 저장소.
+ * @param checkRepository 체크 저장소.
+ * @param userRepository 사용자 저장소(주인 조회).
+ * @param accessPolicy 권한 규칙.
+ * @param clock 작성·수정 시각.
+ */
+@Service
+class PrayerService(
+    private val prayerRepository: PrayerRepository,
+    private val checkRepository: PrayerCheckRepository,
+    private val userRepository: UserRepository,
+    private val accessPolicy: PrayerAccessPolicy,
+    private val clock: Clock,
+) {
+    /**
+     * 내 기도제목 목록. 고정(📌) 먼저, 최신순. 각 항목에 체크 집계를 붙인다.
+     *
+     * @param userId 요청한 사람.
+     * @param status 기도 중(홈) / 응답받음(보관함).
+     * @param today 앱이 보낸 기기 로컬 날짜. 없으면 한국 날짜.
+     * @return 응답 목록.
+     */
+    @Transactional(readOnly = true)
+    fun list(userId: UUID, status: PrayerStatus, today: LocalDate?): List<PrayerResponse> {
+        val owner = userOrUnauthorized(userId)
+        val prayers = prayerRepository.findAllByOwnerAndStatusAndDeletedAtIsNullOrderByIsPinnedDescCreatedAtDesc(owner, status)
+        val stats = statsFor(userId, today ?: todayInKorea())
+        return prayers.map { PrayerResponse.from(it, stats[it.id] ?: CheckStats.empty(requireNotNull(it.id))) }
+    }
+
+    /**
+     * 기도제목 하나. 볼 권한이 없거나 삭제됐으면 404.
+     *
+     * @param userId 요청한 사람.
+     * @param prayerId 대상.
+     * @param today 기준 날짜.
+     * @return 응답.
+     */
+    @Transactional(readOnly = true)
+    fun get(userId: UUID, prayerId: UUID, today: LocalDate?): PrayerResponse {
+        val prayer = viewableOr404(userId, prayerId)
+        return PrayerResponse.from(prayer, statsFor(userId, today ?: todayInKorea())[prayerId] ?: CheckStats.empty(prayerId))
+    }
+
+    /**
+     * 새 기도제목을 만든다. 기본 공개 범위는 비공개.
+     *
+     * @param userId 작성자.
+     * @param request 입력값.
+     * @return 만들어진 기도제목.
+     */
+    @Transactional
+    fun create(userId: UUID, request: CreatePrayerRequest): PrayerResponse {
+        val now = clock.instant()
+        val prayer =
+            Prayer(
+                owner = userOrUnauthorized(userId),
+                title = request.title.trim(),
+                content = request.content?.trim()?.ifEmpty { null },
+                category = request.category,
+                visibility = request.visibility,
+                isPinned = false,
+                status = PrayerStatus.PRAYING,
+                answeredAt = null,
+                answerNote = null,
+                sourcePrayerId = null,
+                createdAt = now,
+                updatedAt = now,
+                deletedAt = null,
+            )
+        val saved = prayerRepository.save(prayer)
+        return PrayerResponse.from(saved, CheckStats.empty(requireNotNull(saved.id)))
+    }
+
+    /**
+     * 기도제목을 수정한다. 주인만 가능. 보낸 필드만 바뀐다.
+     *
+     * @param userId 요청한 사람.
+     * @param prayerId 대상.
+     * @param request 바꿀 값.
+     * @param today 기준 날짜(응답의 집계용).
+     * @return 수정된 기도제목.
+     */
+    @Transactional
+    fun update(userId: UUID, prayerId: UUID, request: UpdatePrayerRequest, today: LocalDate?): PrayerResponse {
+        val prayer = modifiableOr404(userId, prayerId)
+        request.title?.let { prayer.title = it.trim() }
+        request.content?.let { prayer.content = it.trim().ifEmpty { null } }
+        request.category?.let { prayer.category = it }
+        request.visibility?.let { prayer.visibility = it }
+        request.isPinned?.let { prayer.isPinned = it }
+        prayer.updatedAt = clock.instant()
+        return PrayerResponse.from(prayer, statsFor(userId, today ?: todayInKorea())[prayerId] ?: CheckStats.empty(prayerId))
+    }
+
+    /**
+     * 소프트 삭제. 체크 기록은 남기고(통계), 목록·상세에서만 사라진다. 이미 지워졌어도 404 가 아니라 조용히 끝낸다.
+     *
+     * @param userId 요청한 사람.
+     * @param prayerId 대상.
+     */
+    @Transactional
+    fun delete(userId: UUID, prayerId: UUID) {
+        val prayer = prayerRepository.findById(prayerId).orElse(null) ?: return
+        if (!prayer.isAlive) return
+        if (!accessPolicy.canModify(userId, prayer)) throw notFound()
+        val now = clock.instant()
+        prayer.deletedAt = now
+        prayer.updatedAt = now
+    }
+
+    /**
+     * 응답 완료 처리. 상태가 answered 로 바뀌어 홈에서 사라지고 보관함(S8)에 들어간다(기획서 04 플로우 A).
+     * 이미 응답 처리된 기도제목이면 기록만 덮어쓴다.
+     *
+     * @param userId 요청한 사람.
+     * @param prayerId 대상.
+     * @param request 응답 기록.
+     * @param today 기준 날짜.
+     * @return 수정된 기도제목.
+     */
+    @Transactional
+    fun answer(userId: UUID, prayerId: UUID, request: AnswerPrayerRequest, today: LocalDate?): PrayerResponse {
+        val prayer = modifiableOr404(userId, prayerId)
+        val now = clock.instant()
+        if (prayer.status != PrayerStatus.ANSWERED) {
+            prayer.status = PrayerStatus.ANSWERED
+            prayer.answeredAt = now
+        }
+        request.answerNote?.let { prayer.answerNote = it.trim().ifEmpty { null } }
+        prayer.updatedAt = now
+        return PrayerResponse.from(prayer, statsFor(userId, today ?: todayInKorea())[prayerId] ?: CheckStats.empty(prayerId))
+    }
+
+    /**
+     * 특정 날짜에 "기도했어요" 체크. 이미 있으면 그대로 둔다(멱등). 주인만 가능.
+     *
+     * @param userId 요청한 사람.
+     * @param prayerId 대상.
+     * @param date 체크 날짜(기기 로컬).
+     * @return 새로 만들어졌으면 true, 이미 있었으면 false. 알림(Sprint 4)은 새로 만들어졌을 때만 보낸다.
+     */
+    @Transactional
+    fun check(userId: UUID, prayerId: UUID, date: LocalDate): Boolean {
+        val prayer = modifiableOr404(userId, prayerId)
+        if (checkRepository.existsByPrayerIdAndUserIdAndCheckedOn(requireNotNull(prayer.id), userId, date)) return false
+        checkRepository.save(PrayerCheck(prayerId = prayerId, userId = userId, checkedOn = date, createdAt = clock.instant()))
+        return true
+    }
+
+    /**
+     * 특정 날짜의 체크를 취소한다. 없어도 조용히 끝낸다(멱등).
+     *
+     * @param userId 요청한 사람.
+     * @param prayerId 대상.
+     * @param date 날짜.
+     */
+    @Transactional
+    fun uncheck(userId: UUID, prayerId: UUID, date: LocalDate) {
+        modifiableOr404(userId, prayerId)
+        checkRepository.deleteByPrayerIdAndUserIdAndCheckedOn(prayerId, userId, date)
+    }
+
+    /** 사용자별 체크 집계를 기도제목 id 로 묶는다. */
+    private fun statsFor(userId: UUID, today: LocalDate): Map<UUID, CheckStats> {
+        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        return checkRepository.aggregateByUser(userId, today, weekStart).associate { row ->
+            val prayerId = row[0] as UUID
+            prayerId to
+                CheckStats(
+                    prayerId = prayerId,
+                    checkedToday = (row[1] as Number).toLong() > 0,
+                    weekCount = (row[2] as Number).toInt(),
+                    totalCount = (row[THIRD] as Number).toInt(),
+                )
+        }
+    }
+
+    private fun viewableOr404(userId: UUID, prayerId: UUID): Prayer {
+        val prayer = prayerRepository.findById(prayerId).orElse(null) ?: throw notFound()
+        if (!accessPolicy.canView(userId, prayer)) throw notFound()
+        return prayer
+    }
+
+    private fun modifiableOr404(userId: UUID, prayerId: UUID): Prayer {
+        val prayer = prayerRepository.findById(prayerId).orElse(null) ?: throw notFound()
+        if (!accessPolicy.canModify(userId, prayer)) throw notFound()
+        return prayer
+    }
+
+    private fun userOrUnauthorized(userId: UUID): User =
+        userRepository.findById(userId).orElseThrow { ResponseStatusException(HttpStatus.UNAUTHORIZED) }
+
+    private fun notFound() = ResponseStatusException(HttpStatus.NOT_FOUND)
+
+    private fun todayInKorea(): LocalDate = LocalDate.now(clock.withZone(KOREA))
+
+    /** 상수. */
+    companion object {
+        /** 앱이 날짜를 안 보냈을 때의 기준 시간대. 사용자 대부분이 한국이다(기획서 01 타겟). */
+        val KOREA: ZoneId = ZoneId.of("Asia/Seoul")
+        private const val THIRD = 3
+    }
+}

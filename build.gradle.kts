@@ -53,7 +53,9 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin") // Kotlin data class ↔ JSON (Jackson 3)
 
     // ---- 보안 -----------------------------------------------------------------------
-    implementation("org.springframework.boot:spring-boot-starter-security") // 필터 체인. JWT는 Sprint 1에서 추가
+    implementation("org.springframework.boot:spring-boot-starter-security") // 필터 체인
+    // 우리 JWT(access 토큰) 발급·검증과, 구글 ID 토큰을 공개키(JWKS)로 검증하는 데 같은 Nimbus 라이브러리를 쓴다.
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 
     // ---- 데이터 -----------------------------------------------------------------------
     implementation("org.springframework.boot:spring-boot-starter-data-jpa") // JPA/Hibernate 리포지토리

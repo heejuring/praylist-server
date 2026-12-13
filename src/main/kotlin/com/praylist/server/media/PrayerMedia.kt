@@ -29,9 +29,6 @@ enum class MediaKind(
     VIDEO("video"),
     ;
 
-    /** @return 이 종류가 받아 주는 Content-Type 접두어. */
-    val contentTypePrefix: String get() = "$dbValue/"
-
     /** 변환. */
     companion object {
         /**
@@ -128,6 +125,12 @@ interface PrayerMediaRepository : JpaRepository<PrayerMedia, UUID> {
      * @return 해당 기도제목들의 미디어(순서는 호출자가 정렬).
      */
     fun findAllByPrayerIdInAndStatus(prayerIds: Collection<UUID>, status: MediaStatus): List<PrayerMedia>
+
+    /**
+     * @param prayerId 기도제목.
+     * @return 상태 무관 전체(기도제목 삭제 때 정리용).
+     */
+    fun findAllByPrayerId(prayerId: UUID): List<PrayerMedia>
 
     /**
      * @param prayerId 기도제목.

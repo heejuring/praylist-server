@@ -112,6 +112,19 @@ class MediaService(
     }
 
     /**
+     * 기도제목이 삭제될 때 그 미디어 행과 파일을 모두 지운다(PrayerService.delete 가 부른다).
+     * 소프트 삭제된 기도제목은 주인도 더 건드릴 수 없으므로, 여기서 지우지 않으면 파일이 영원히 남는다.
+     *
+     * @param prayerId 삭제되는 기도제목.
+     */
+    @Transactional
+    fun deleteAllForPrayer(prayerId: UUID) {
+        val rows = mediaRepository.findAllByPrayerId(prayerId)
+        mediaRepository.deleteAll(rows)
+        rows.forEach { storage.delete(it.storageKey) }
+    }
+
+    /**
      * local 모드 업로드 엔드포인트가 부른다: 파일을 받아 저장했으니 ready 로.
      *
      * @param mediaId 미디어.
@@ -146,7 +159,8 @@ class MediaService(
     private fun rejectionReason(request: CreateUploadRequest, contentType: String, count: Long): String? {
         val limit = if (request.kind == MediaKind.IMAGE) props.maxImageSize else props.maxVideoSize
         return when {
-            !contentType.startsWith(request.kind.contentTypePrefix) -> "contentType 이 kind 와 맞지 않는다"
+            // 접두어(image/)만 보면 image/svg+xml 같은 스크립트 실행 가능 형식이 들어온다. 허용 목록으로만 받는다.
+            contentType !in ALLOWED_TYPES.getValue(request.kind) -> "지원하지 않는 파일 형식: $contentType"
             request.sizeBytes > limit.toBytes() -> "파일이 너무 크다(최대 ${limit.toMegabytes()}MB)"
             count >= props.maxPerPrayer -> "기도제목 하나에 최대 ${props.maxPerPrayer}개까지"
             else -> null
@@ -177,5 +191,15 @@ class MediaService(
     private companion object {
         /** 저장 키 난수 길이(바이트). 16바이트 = 128비트, 추측 불가능. */
         const val RANDOM_BYTES = 16
+
+        /**
+         * 종류별 허용 MIME. 안드로이드 사진 선택기가 주는 형식들이다. SVG·HTML 처럼 브라우저가 실행할 수 있는 형식은 없다.
+         * 다운로드 응답에는 Spring Security 기본 헤더 X-Content-Type-Options: nosniff 가 붙어 형식 추측도 막힌다.
+         */
+        val ALLOWED_TYPES: Map<MediaKind, Set<String>> =
+            mapOf(
+                MediaKind.IMAGE to setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif"),
+                MediaKind.VIDEO to setOf("video/mp4", "video/quicktime", "video/webm", "video/3gpp"),
+            )
     }
 }

@@ -137,6 +137,8 @@ class PrayerService(
         val now = clock.instant()
         prayer.deletedAt = now
         prayer.updatedAt = now
+        // 소프트 삭제된 기도제목은 아무도 더 건드릴 수 없으므로 사진·영상은 지금 지운다(저장소에 고아 파일이 남지 않게).
+        mediaService.deleteAllForPrayer(prayerId)
     }
 
     /**

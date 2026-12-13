@@ -121,9 +121,28 @@ class MediaApiTest {
     }
 
     @Test
+    fun `기도제목을 삭제하면 사진 파일도 함께 지워진다`() {
+        val prayerId = id(create(me, """{"title":"지울 기도","category":"personal"}"""))
+        val bytes = "png".toByteArray()
+        val ticket = ticket(me, prayerId, """{"kind":"image","contentType":"image/png","sizeBytes":${bytes.size}}""")
+        val mediaId = JsonPath.read<String>(ticket, "$.mediaId")
+        upload(URI.create(JsonPath.read<String>(ticket, "$.uploadUrl")), "image/png", bytes).andExpect { status { isNoContent() } }
+        val url = URI.create(JsonPath.read<String>(completeOf(prayerId, mediaId), "$.url"))
+        val file = mediaDir.resolve(url.path.removePrefix("/media/"))
+        assertThat(Files.exists(file)).isTrue()
+
+        mockMvc.delete("/api/v1/prayers/$prayerId") { bearer(me) }.andExpect { status { isNoContent() } }
+
+        assertThat(Files.exists(file)).isFalse()
+    }
+
+    @Test
     fun `타입 불일치·크기 초과·개수 초과는 400, 남의 기도제목은 404`() {
         val prayerId = id(create(me, """{"title":"규칙","category":"personal"}"""))
         postJson(me, "/api/v1/prayers/$prayerId/media", """{"kind":"image","contentType":"video/mp4","sizeBytes":10}""")
+            .andExpect { status { isBadRequest() } }
+        // 접두어는 image/ 지만 브라우저가 스크립트를 실행할 수 있는 SVG 는 허용 목록에 없다.
+        postJson(me, "/api/v1/prayers/$prayerId/media", """{"kind":"image","contentType":"image/svg+xml","sizeBytes":10}""")
             .andExpect { status { isBadRequest() } }
         postJson(me, "/api/v1/prayers/$prayerId/media", """{"kind":"image","contentType":"image/jpeg","sizeBytes":${11L * 1024 * 1024}}""")
             .andExpect { status { isBadRequest() } }
@@ -135,6 +154,13 @@ class MediaApiTest {
         postJson(friend, "/api/v1/prayers/$prayerId/media", """{"kind":"image","contentType":"image/jpeg","sizeBytes":1}""")
             .andExpect { status { isNotFound() } }
     }
+
+    private fun completeOf(prayerId: String, mediaId: String): String =
+        mockMvc
+            .post("/api/v1/prayers/$prayerId/media/$mediaId/complete") { bearer(me) }
+            .andExpect { status { isOk() } }
+            .andReturn()
+            .response.contentAsString
 
     private fun ticket(token: String, prayerId: String, body: String): String =
         postJson(token, "/api/v1/prayers/$prayerId/media", body)

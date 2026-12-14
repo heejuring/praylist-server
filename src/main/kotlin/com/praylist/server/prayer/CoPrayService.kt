@@ -6,6 +6,7 @@
  */
 package com.praylist.server.prayer
 
+import com.praylist.server.friend.UserSummary
 import com.praylist.server.media.MediaService
 import com.praylist.server.user.UserRepository
 import org.springframework.http.HttpStatus
@@ -93,6 +94,26 @@ class CoPrayService(
     }
 
     /**
+     * 함께 기도하는 사람 목록("n명이 함께 기도하고 있어요"를 눌렀을 때).
+     *
+     * @param userId 보는 사람.
+     * @param prayerId 원본.
+     * @return 살아 있는 사본 주인들(최근에 가져간 순). 탈퇴 중인 사람은 뺀다.
+     * @throws ResponseStatusException 404(볼 수 없음).
+     */
+    @Transactional(readOnly = true)
+    fun coPrayers(userId: UUID, prayerId: UUID): List<UserSummary> {
+        val source = prayers.findById(prayerId).orElse(null)?.takeIf { it.isAlive }
+        if (source == null || !accessPolicy.canView(userId, source)) throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        return prayers
+            .findAllBySourcePrayerIdAndDeletedAtIsNull(prayerId)
+            .sortedByDescending { it.createdAt }
+            .map { it.owner }
+            .filter { it.deletedAt == null }
+            .map { UserSummary.from(it) }
+    }
+
+    /**
      * @param prayerIds 원본 후보들.
      * @return 원본 ID → 살아 있는 사본 개수(함께 기도하는 사람 수).
      */
@@ -127,7 +148,14 @@ class CoPrayService(
             .filter { it.sourcePrayerId != null && sources.containsKey(it.sourcePrayerId) }
             .associate { copy ->
                 val src = sources.getValue(requireNotNull(copy.sourcePrayerId))
-                requireNotNull(copy.id) to SourceInfo(requireNotNull(src.id), src.owner.handle, src.owner.displayName, src.status)
+                requireNotNull(copy.id) to
+                    SourceInfo(
+                        prayerId = requireNotNull(src.id),
+                        ownerId = requireNotNull(src.owner.id),
+                        ownerHandle = src.owner.handle,
+                        ownerDisplayName = src.owner.displayName,
+                        status = src.status,
+                    )
             }
     }
 }

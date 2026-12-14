@@ -135,4 +135,20 @@ class FriendController(
         @AuthenticationPrincipal jwt: Jwt,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
     ): List<FeedItemResponse> = feed.feed(jwt.userId(), date)
+
+    /**
+     * 친구 한 명의 공개 기도제목(프로필 화면).
+     *
+     * @param jwt 나.
+     * @param userId 친구.
+     * @return 그 친구의 기도 중인 '친구 공개' 기도제목, 최신순. 친구가 아니면 404.
+     */
+    @Operation(summary = "친구의 기도제목", description = "친구 한 명의 기도 중인 '친구 공개' 기도제목. 친구가 아니면 404.")
+    @ApiResponse(responseCode = "200", description = "목록")
+    @ApiResponse(responseCode = "404", description = "친구가 아니거나 없는 사람")
+    @GetMapping("/users/{userId}/prayers")
+    fun friendPrayers(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable userId: UUID,
+    ): List<FeedItemResponse> = feed.friendPrayers(jwt.userId(), userId)
 }

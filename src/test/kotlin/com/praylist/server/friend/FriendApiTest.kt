@@ -190,6 +190,29 @@ class FriendApiTest {
         }
         mockMvc.get("/api/v1/prayers/$source") { bearer(friend) }.andExpect { jsonPath("$.coPrayerCount") { value(1) } }
 
+        // 친구 프로필: 그 친구의 공개 기도제목만. 친구가 아닌 제3자에게는 404.
+        mockMvc.get("/api/v1/users/${friend.id}/prayers") { bearer(me) }.andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].prayer.id") { value(source) }
+            jsonPath("$[0].coPraying") { value(true) }
+        }
+        mockMvc.get("/api/v1/users/${me.id}/prayers") { bearer(friend) }.andExpect { status { isOk() } }
+        mockMvc.get("/api/v1/users/${friend.id}/prayers") { bearer(stranger) }.andExpect { status { isNotFound() } }
+        mockMvc.get("/api/v1/prayers/$copyId") { bearer(me) }.andExpect { jsonPath("$.source.ownerId") { value(friend.id) } }
+
+        // 함께 기도하는 사람 목록: 원본 주인(친구)이 보면 [나]. 가져간 순간 원본 주인에게 co_pray 알림.
+        mockMvc.get("/api/v1/prayers/$source/co-prayers") { bearer(friend) }.andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].handle") { value(me.handle) }
+        }
+        mockMvc.get("/api/v1/notifications") { bearer(friend) }.andExpect {
+            jsonPath("$.items[0].kind") { value("co_pray") }
+            jsonPath("$.items[0].prayerId") { value(source) }
+            jsonPath("$.items[0].body") { value(org.hamcrest.Matchers.containsString("함께 기도하기 시작했어요")) }
+        }
+
         // 사본은 내 것이라 체크·수정이 자유롭다. 원본은 그대로.
         mockMvc.put("/api/v1/prayers/$copyId/checks/2026-12-14") { bearer(me) }.andExpect { status { isNoContent() } }
 

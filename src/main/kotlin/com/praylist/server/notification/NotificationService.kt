@@ -3,6 +3,7 @@
  *
  * 알림 3종(기획서 05) + 친구 2종:
  *  - prayed: 내 원본을 함께 기도하는 사람이 사본에 체크 → 원본 주인에게. 같은 사람·같은 기도제목은 하루 1번.
+ *  - co_pray: 친구가 내 원본을 "함께 기도하기"로 가져감 → 원본 주인에게(가져갈 때마다).
  *  - answered: 원본이 응답받음 → 사본 주인 모두에게.
  *  - comment: 내 기도제목에 댓글 → 주인에게(작성자 본인 제외).
  *  - friend_request / friend_accepted.
@@ -76,6 +77,27 @@ class NotificationService(
         if (!alreadyToday) {
             notify(ownerId, NotificationKind.PRAYED, actor, sourceId, "${actor.displayName}님이 「${source.title}」을 함께 기도했어요 🙏")
         }
+    }
+
+    /**
+     * 함께 기도하기 → 원본 주인에게 "○○님이 「제목」을 함께 기도하기 시작했어요".
+     *
+     * @param copy 방금 만들어진 사본(sourcePrayerId 가 있어야 한다).
+     * @param actorId 가져간 사람(사본 주인).
+     */
+    @Transactional
+    fun coPrayed(copy: Prayer, actorId: UUID) {
+        val sourceId = copy.sourcePrayerId ?: return
+        val source = prayers.findById(sourceId).orElse(null)?.takeIf { it.isAlive }
+        val actor = users.findById(actorId).orElse(null)
+        if (source == null || actor == null) return
+        notify(
+            requireNotNull(source.owner.id),
+            NotificationKind.CO_PRAY,
+            actor,
+            sourceId,
+            "${actor.displayName}님이 「${source.title}」을 함께 기도하기 시작했어요 🤝",
+        )
     }
 
     /**

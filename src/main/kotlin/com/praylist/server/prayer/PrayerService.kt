@@ -32,7 +32,7 @@ import java.util.UUID
  * @param accessPolicy 권한 규칙.
  * @param mediaService 응답에 실을 사진·영상 목록.
  * @param coPrayService 함께 기도 연결 정보(원본·사본 수).
- * @param notificationService 체크·응답 알림.
+ * @param notificationService 체크·응답·함께 기도 알림.
  * @param clock 작성·수정 시각.
  */
 @Service
@@ -235,8 +235,11 @@ class PrayerService(
      * @return 만들어진 내 사본.
      */
     @Transactional
-    fun coPray(userId: UUID, sourceId: UUID, today: LocalDate?): PrayerResponse =
-        response(coPrayService.coPray(userId, sourceId), userId, today)
+    fun coPray(userId: UUID, sourceId: UUID, today: LocalDate?): PrayerResponse {
+        val copy = coPrayService.coPray(userId, sourceId)
+        notificationService.coPrayed(copy, userId)
+        return response(copy, userId, today)
+    }
 
     /** 상세·수정·응답 처리의 공통 응답 만들기: 집계 + 미디어 + 함께 기도 정보. */
     private fun response(prayer: Prayer, userId: UUID, today: LocalDate?): PrayerResponse {

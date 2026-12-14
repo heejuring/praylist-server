@@ -145,12 +145,14 @@ data class PrayerResponse(
  * "함께 기도하기" 사본이 가리키는 원본 정보.
  *
  * @property prayerId 원본 기도제목.
+ * @property ownerId 원본 주인의 사용자 ID(프로필로 갈 때 쓴다).
  * @property ownerHandle 원본 주인의 @아이디.
  * @property ownerDisplayName 원본 주인의 닉네임.
  * @property status 원본 상태(응답받았으면 사본 화면에 ✨ 표시).
  */
 data class SourceInfo(
     val prayerId: UUID,
+    val ownerId: UUID,
     val ownerHandle: String,
     val ownerDisplayName: String,
     val status: PrayerStatus,

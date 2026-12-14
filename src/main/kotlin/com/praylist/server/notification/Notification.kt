@@ -29,6 +29,9 @@ enum class NotificationKind(
     /** 내 기도제목을 함께 기도하는 친구가 오늘 체크했다. */
     PRAYED("prayed", "prayed"),
 
+    /** 친구가 내 기도제목을 함께 기도하기 시작했다(사본을 가져감). 설정 키는 prayed 와 같이 쓴다. */
+    CO_PRAY("co_pray", "prayed"),
+
     /** 내가 함께 기도하던 원본이 응답받았다. */
     ANSWERED("answered", "answered"),
 

@@ -16,6 +16,7 @@
 package com.praylist.server.prayer
 
 import com.praylist.server.auth.userId
+import com.praylist.server.friend.UserSummary
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -43,7 +44,7 @@ import java.util.UUID
  * `/api/v1/prayers` 엔드포인트.
  *
  * @param service 업무 규칙.
- * @param coPrayService 함께 기도 취소.
+ * @param coPrayService 함께 기도하는 사람 목록·취소.
  */
 @RestController
 @RequestMapping("/api/v1/prayers")
@@ -179,6 +180,22 @@ class PrayerController(
         @PathVariable id: UUID,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
     ): PrayerResponse = service.coPray(jwt.userId(), id, date)
+
+    /**
+     * 함께 기도하는 사람 목록.
+     *
+     * @param jwt 인증된 사용자.
+     * @param id 원본 기도제목(내 것 또는 볼 수 있는 친구 것).
+     * @return 살아 있는 사본 주인들(최근 순).
+     */
+    @Operation(summary = "함께 기도하는 사람", description = "이 기도제목을 함께 기도하는 사람들. 볼 권한이 없으면 404.")
+    @ApiResponse(responseCode = "200", description = "목록")
+    @ApiResponse(responseCode = "404", description = "없거나 볼 권한 없음")
+    @GetMapping("/{id}/co-prayers")
+    fun coPrayers(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable id: UUID,
+    ): List<UserSummary> = coPrayService.coPrayers(jwt.userId(), id)
 
     /**
      * 함께 기도 취소.

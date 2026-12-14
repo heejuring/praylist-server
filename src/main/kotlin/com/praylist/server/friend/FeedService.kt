@@ -11,8 +11,10 @@ import com.praylist.server.prayer.PrayerResponse
 import com.praylist.server.prayer.PrayerStatus
 import com.praylist.server.prayer.PrayerVisibility
 import org.springframework.data.domain.PageRequest
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.server.ResponseStatusException
 import java.time.LocalDate
 import java.util.UUID
 
@@ -41,9 +43,28 @@ class FeedService(
     fun feed(userId: UUID, today: LocalDate?): List<FeedItemResponse> {
         val friendIds = friendshipService.friendIds(userId)
         if (friendIds.isEmpty()) return emptyList()
+        return itemsOf(userId, friendIds)
+    }
+
+    /**
+     * 친구 한 명의 공개 기도제목만(친구 프로필 화면).
+     *
+     * @param userId 나.
+     * @param ownerId 친구.
+     * @return 그 친구의 기도 중인 '친구 공개' 기도제목, 최신순.
+     * @throws ResponseStatusException 404(친구가 아님·없는 사람).
+     */
+    @Transactional(readOnly = true)
+    fun friendPrayers(userId: UUID, ownerId: UUID): List<FeedItemResponse> {
+        if (!friendshipService.areFriends(userId, ownerId)) throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        return itemsOf(userId, listOf(ownerId))
+    }
+
+    /** 주인들의 피드 행을 읽어 미디어·함께 기도 정보를 붙인다. */
+    private fun itemsOf(userId: UUID, ownerIds: List<UUID>): List<FeedItemResponse> {
         val rows =
             prayers.findFeed(
-                friendIds,
+                ownerIds,
                 PrayerStatus.PRAYING,
                 listOf(PrayerVisibility.FRIENDS, PrayerVisibility.PUBLIC),
                 PageRequest.of(0, PAGE_SIZE),

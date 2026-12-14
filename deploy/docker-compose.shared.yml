@@ -1,0 +1,52 @@
+# 파일 목적: 진도카드와 같은 VM 에서 PostgreSQL·Caddy 를 공유해 프레이리스트 서버 컨테이너 하나만 띄운다.
+#
+# docker-compose.prod.yml(서버+DB+Caddy 를 통째로 띄우는 구성)은 VM 을 단독으로 쓸 때용이다. 지금 VM 은
+# 진도카드가 80/443(Caddy)과 PostgreSQL 을 이미 쓰고 있으므로, 여기서는
+#  - DB: 진도카드 compose 의 postgres 컨테이너 안에 만든 별도 DB `praylist`(별도 역할, 2026-12-14)를 쓴다.
+#  - HTTPS: 진도카드 Caddy 의 Caddyfile 에 praylist.jindocard.com 블록을 추가해 이 컨테이너로 넘긴다.
+#  - 네트워크: 진도카드 compose 가 만든 `deploy_default` 에 같이 붙어야 `postgres`·`praylist-server` 이름으로 서로 찾는다.
+#
+# 사용법(VM 의 ~/praylist-server 에서):
+#   cp deploy/.env.example deploy/.env && vi deploy/.env     # DOMAIN·DB·JWT·GOOGLE_CLIENT_ID 채우기
+#   docker compose -f deploy/docker-compose.shared.yml up -d --build
+#   docker compose -f deploy/docker-compose.shared.yml logs -f server
+
+services:
+  server:
+    build: ..
+    container_name: praylist-server # Caddyfile 의 reverse_proxy 대상 이름. 바꾸면 Caddyfile 도 같이 바꿔야 한다.
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/praylist # postgres = 진도카드 compose 의 서비스 이름(같은 네트워크라 그대로 보인다)
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      DOMAIN: ${DOMAIN}
+      MEDIA_STORAGE: ${MEDIA_STORAGE:-local}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_MEDIA_BUCKET:-praylist-media}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+      TZ: Asia/Seoul
+    volumes:
+      - ./secrets:/run/secrets/praylist:ro
+      - media:/app/data/media
+    mem_limit: 640m # VM 6GB 를 진도카드 서버(512m)·DB·Caddy 와 나눠 쓴다.
+    networks:
+      - shared
+
+networks:
+  shared:
+    external: true
+    name: deploy_default # 진도카드 compose(프로젝트 이름 deploy)가 만든 네트워크
+
+volumes:
+  media:

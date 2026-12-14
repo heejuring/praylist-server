@@ -11,6 +11,7 @@ import com.praylist.server.auth.SocialIdentity
 import com.praylist.server.auth.SocialProvider
 import io.mockk.every
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -207,6 +208,20 @@ class FriendApiTest {
             jsonPath("$.length()") { value(1) }
             jsonPath("$[0].handle") { value(me.handle) }
         }
+        // 차단 관계인 사람은 목록에서 숨는다: stranger(friend 의 또 다른 친구)가 함께 기도한 뒤 나를 차단하면 내 목록에서 빠진다.
+        befriend(stranger, friend)
+        mockMvc.post("/api/v1/prayers/$source/co-pray") { bearer(stranger) }.andExpect { status { isCreated() } }
+        mockMvc.get("/api/v1/prayers/$source/co-prayers") { bearer(me) }.andExpect { jsonPath("$.length()") { value(2) } }
+        postJson(stranger, "/api/v1/blocks", """{"userId":"${me.id}"}""").andExpect { status { is2xxSuccessful() } }
+        mockMvc.get("/api/v1/prayers/$source/co-prayers") { bearer(me) }.andExpect {
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].handle") { value(me.handle) }
+        }
+        mockMvc.get("/api/v1/prayers/$source/co-prayers") { bearer(friend) }.andExpect { jsonPath("$.length()") { value(2) } }
+        mockMvc.delete("/api/v1/blocks/${me.id}") { bearer(stranger) }.andExpect { status { is2xxSuccessful() } }
+        mockMvc.delete("/api/v1/prayers/$source/co-pray") { bearer(stranger) }.andExpect { status { isNoContent() } }
+        mockMvc.delete("/api/v1/friends/${friend.id}") { bearer(stranger) }.andExpect { status { isNoContent() } }
+
         mockMvc.get("/api/v1/notifications") { bearer(friend) }.andExpect {
             jsonPath("$.items[0].kind") { value("co_pray") }
             jsonPath("$.items[0].prayerId") { value(source) }
@@ -224,6 +239,7 @@ class FriendApiTest {
             jsonPath("$[0].prayer.coPrayerCount") { value(0) }
         }
         mockMvc.delete("/api/v1/prayers/$source/co-pray") { bearer(me) }.andExpect { status { isNotFound() } }
+        // 취소했다 다시 눌러도 co_pray 알림은 하루 1개.
         val copyJson2 =
             mockMvc
                 .post("/api/v1/prayers/$source/co-pray") { bearer(me) }
@@ -231,6 +247,15 @@ class FriendApiTest {
                 .andReturn()
                 .response.contentAsString
         val copyId2: String = JsonPath.read(copyJson2, "$.id")
+        val coPrayNotifs: List<String> =
+            JsonPath.read(
+                mockMvc
+                    .get("/api/v1/notifications") { bearer(friend) }
+                    .andReturn()
+                    .response.contentAsString,
+                "$.items[?(@.kind == 'co_pray' && @.actor.handle == '${me.handle}')].id",
+            )
+        assertEquals(1, coPrayNotifs.size)
         // 남의 원본에 내 사본이 없으면(원본 주인 본인도) 404.
         mockMvc.delete("/api/v1/prayers/$source/co-pray") { bearer(friend) }.andExpect { status { isNotFound() } }
 

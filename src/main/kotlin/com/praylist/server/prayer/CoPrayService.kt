@@ -22,6 +22,7 @@ import java.util.UUID
  * @param prayers 기도제목.
  * @param users 사용자.
  * @param accessPolicy 볼 권한.
+ * @param blockChecker 차단 관계(함께 기도하는 사람 목록에서 숨긴다).
  * @param mediaService 취소로 사본이 지워질 때 딸린 파일을 지운다.
  * @param clock 시각.
  */
@@ -30,6 +31,7 @@ class CoPrayService(
     private val prayers: PrayerRepository,
     private val users: UserRepository,
     private val accessPolicy: PrayerAccessPolicy,
+    private val blockChecker: BlockChecker,
     private val mediaService: MediaService,
     private val clock: Clock,
 ) {
@@ -98,7 +100,7 @@ class CoPrayService(
      *
      * @param userId 보는 사람.
      * @param prayerId 원본.
-     * @return 살아 있는 사본 주인들(최근에 가져간 순). 탈퇴 중인 사람은 뺀다.
+     * @return 살아 있는 사본 주인들(최근에 가져간 순). 탈퇴 중인 사람과, 보는 사람과 차단 관계(어느 쪽이든)인 사람은 뺀다.
      * @throws ResponseStatusException 404(볼 수 없음).
      */
     @Transactional(readOnly = true)
@@ -109,7 +111,7 @@ class CoPrayService(
             .findAllBySourcePrayerIdAndDeletedAtIsNull(prayerId)
             .sortedByDescending { it.createdAt }
             .map { it.owner }
-            .filter { it.deletedAt == null }
+            .filter { it.deletedAt == null && !blockChecker.isBlocked(userId, requireNotNull(it.id)) }
             .map { UserSummary.from(it) }
     }
 

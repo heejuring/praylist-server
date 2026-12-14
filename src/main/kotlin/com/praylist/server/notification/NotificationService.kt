@@ -3,7 +3,7 @@
  *
  * 알림 3종(기획서 05) + 친구 2종:
  *  - prayed: 내 원본을 함께 기도하는 사람이 사본에 체크 → 원본 주인에게. 같은 사람·같은 기도제목은 하루 1번.
- *  - co_pray: 친구가 내 원본을 "함께 기도하기"로 가져감 → 원본 주인에게(가져갈 때마다).
+ *  - co_pray: 친구가 내 원본을 "함께 기도하기"로 가져감 → 원본 주인에게. 같은 사람·같은 기도제목은 하루 1번(취소·재참여 반복 방지).
  *  - answered: 원본이 응답받음 → 사본 주인 모두에게.
  *  - comment: 내 기도제목에 댓글 → 주인에게(작성자 본인 제외).
  *  - friend_request / friend_accepted.
@@ -59,6 +59,12 @@ class NotificationService(
         val actor = users.findById(actorId).orElse(null)
         if (source == null || actor == null) return
         val ownerId = requireNotNull(source.owner.id)
+        if (sentToday(ownerId, NotificationKind.PRAYED, actorId, sourceId)) return
+        notify(ownerId, NotificationKind.PRAYED, actor, sourceId, "${actor.displayName}님이 「${source.title}」을 함께 기도했어요 🙏")
+    }
+
+    /** 오늘(한국 시간) 같은 받는 사람·종류·행위자·기도제목으로 이미 알림을 만들었는지. */
+    private fun sentToday(userId: UUID, kind: NotificationKind, actorId: UUID, prayerId: UUID): Boolean {
         val todayStart =
             clock
                 .instant()
@@ -66,21 +72,11 @@ class NotificationService(
                 .toLocalDate()
                 .atStartOfDay(KOREA)
                 .toInstant()
-        val alreadyToday =
-            notifications.existsByUserIdAndKindAndActorIdAndPrayerIdAndCreatedAtAfter(
-                ownerId,
-                NotificationKind.PRAYED,
-                actorId,
-                sourceId,
-                todayStart,
-            )
-        if (!alreadyToday) {
-            notify(ownerId, NotificationKind.PRAYED, actor, sourceId, "${actor.displayName}님이 「${source.title}」을 함께 기도했어요 🙏")
-        }
+        return notifications.existsByUserIdAndKindAndActorIdAndPrayerIdAndCreatedAtAfter(userId, kind, actorId, prayerId, todayStart)
     }
 
     /**
-     * 함께 기도하기 → 원본 주인에게 "○○님이 「제목」을 함께 기도하기 시작했어요".
+     * 함께 기도하기 → 원본 주인에게 "○○님이 「제목」을 함께 기도하기 시작했어요". 취소했다 다시 눌러도 하루에 한 번만.
      *
      * @param copy 방금 만들어진 사본(sourcePrayerId 가 있어야 한다).
      * @param actorId 가져간 사람(사본 주인).
@@ -91,13 +87,9 @@ class NotificationService(
         val source = prayers.findById(sourceId).orElse(null)?.takeIf { it.isAlive }
         val actor = users.findById(actorId).orElse(null)
         if (source == null || actor == null) return
-        notify(
-            requireNotNull(source.owner.id),
-            NotificationKind.CO_PRAY,
-            actor,
-            sourceId,
-            "${actor.displayName}님이 「${source.title}」을 함께 기도하기 시작했어요 🤝",
-        )
+        val ownerId = requireNotNull(source.owner.id)
+        if (sentToday(ownerId, NotificationKind.CO_PRAY, actorId, sourceId)) return
+        notify(ownerId, NotificationKind.CO_PRAY, actor, sourceId, "${actor.displayName}님이 「${source.title}」을 함께 기도하기 시작했어요 🤝")
     }
 
     /**

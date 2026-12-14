@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.server.ResponseStatusException
 import java.time.LocalDate
 import java.util.UUID
 
@@ -64,7 +65,7 @@ class PrayerController(
         @AuthenticationPrincipal jwt: Jwt,
         @RequestParam(defaultValue = "praying") status: String,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
-    ): List<PrayerResponse> = service.list(jwt.userId(), PrayerStatus.fromDb(status), date)
+    ): List<PrayerResponse> = service.list(jwt.userId(), parseStatus(status), date)
 
     /**
      * 기도제목 작성.
@@ -212,4 +213,15 @@ class PrayerController(
         @PathVariable id: UUID,
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate,
     ) = service.uncheck(jwt.userId(), id, date)
+
+    /**
+     * 쿼리 파라미터 status 를 enum 으로 바꾼다. `PrayerStatus.fromDb` 는 DB 값 전용이라 모르는 값에 예외(→ 500)를 던지므로,
+     * 사용자 입력은 여기서 걸러 400 으로 답한다(보안 감사에서 발견).
+     *
+     * @param value praying 또는 answered.
+     * @return 해당 상태.
+     */
+    private fun parseStatus(value: String): PrayerStatus =
+        PrayerStatus.entries.firstOrNull { it.dbValue == value }
+            ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "status 는 praying 또는 answered 여야 합니다")
 }

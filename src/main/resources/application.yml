@@ -33,6 +33,14 @@ spring:
     # 첫 배포는 빈 DB에 V1부터 적용되는 것이 정상이며, 실수로 기존 DB에 붙는 사고를 막는다.
     baseline-on-migrate: false
 
+  web:
+    # 에러 응답에 스택 트레이스·메시지를 노출하지 않는다. 내부 구조가 새는 것을 막는다.
+    # Boot 4 에서 server.error.* 는 바인딩되지 않는(deprecation level=error) 옛 키라 여기(spring.web.error.*)에 둬야 적용된다.
+    # devtools 가 개발 편의로 켜는 trace 도 이 값이 덮어쓴다. 운영(devtools 없음)의 기본값도 never 지만 명시해 둔다.
+    error:
+      include-message: never
+      include-stacktrace: never
+
   jackson:
     # 날짜(Instant 등)는 Jackson 3(Boot 4) 기본값이 이미 ISO-8601 문자열("2026-09-22T13:00:00Z")이다.
     # Boot 3 시절의 spring.jackson.serialization.write-dates-as-timestamps 는 Jackson 3에서
@@ -41,10 +49,6 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
-  # 에러 응답에 스택 트레이스·메시지를 노출하지 않는다. 내부 구조가 새는 것을 막는다.
-  error:
-    include-message: never
-    include-stacktrace: never
 
 management:
   endpoints:

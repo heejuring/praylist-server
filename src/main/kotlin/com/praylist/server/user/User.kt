@@ -105,6 +105,14 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun findByHandleIgnoreCase(handle: String): User?
 
     /**
+     * 탈퇴하지 않은(활성) 사용자가 있는지 확인한다. access 토큰 검증(AuthConfig)이 요청마다 부른다.
+     *
+     * @param id users.id(토큰의 sub).
+     * @return 존재하고 deleted_at 이 비어 있으면 true. 탈퇴 유예 중이거나 완전 삭제됐으면 false.
+     */
+    fun existsByIdAndDeletedAtIsNull(id: UUID): Boolean
+
+    /**
      * @param cutoff 이 시각 이전에 탈퇴를 요청한 사람(유예 만료).
      * @return 완전 삭제 대상. CleanupService 가 쓴다.
      */

@@ -169,6 +169,8 @@ class PrayerApiTest {
         postJson(me, "/api/v1/prayers", """{"title":"  ","category":"personal"}""").andExpect { status { isBadRequest() } }
         postJson(me, "/api/v1/prayers", """{"title":"x","category":"wrong"}""").andExpect { status { isBadRequest() } }
         mockMvc.get("/api/v1/prayers").andExpect { status { isUnauthorized() } }
+        // 모르는 status 값은 500 이 아니라 400 이어야 한다(보안 감사에서 발견).
+        mockMvc.get("/api/v1/prayers?status=foo") { bearer(me) }.andExpect { status { isBadRequest() } }
     }
 
     private fun create(token: String, body: String): String =

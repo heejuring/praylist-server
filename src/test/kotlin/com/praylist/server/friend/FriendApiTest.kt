@@ -193,6 +193,24 @@ class FriendApiTest {
         // 사본은 내 것이라 체크·수정이 자유롭다. 원본은 그대로.
         mockMvc.put("/api/v1/prayers/$copyId/checks/2026-12-14") { bearer(me) }.andExpect { status { isNoContent() } }
 
+        // 함께 기도 취소 → 사본이 지워지고(404), 피드 coPraying=false·count 0, 다시 함께 기도 가능. 한 번 더 취소는 404.
+        mockMvc.delete("/api/v1/prayers/$source/co-pray") { bearer(me) }.andExpect { status { isNoContent() } }
+        mockMvc.get("/api/v1/prayers/$copyId") { bearer(me) }.andExpect { status { isNotFound() } }
+        mockMvc.get("/api/v1/feed") { bearer(me) }.andExpect {
+            jsonPath("$[0].coPraying") { value(false) }
+            jsonPath("$[0].prayer.coPrayerCount") { value(0) }
+        }
+        mockMvc.delete("/api/v1/prayers/$source/co-pray") { bearer(me) }.andExpect { status { isNotFound() } }
+        val copyJson2 =
+            mockMvc
+                .post("/api/v1/prayers/$source/co-pray") { bearer(me) }
+                .andExpect { status { isCreated() } }
+                .andReturn()
+                .response.contentAsString
+        val copyId2: String = JsonPath.read(copyJson2, "$.id")
+        // 남의 원본에 내 사본이 없으면(원본 주인 본인도) 404.
+        mockMvc.delete("/api/v1/prayers/$source/co-pray") { bearer(friend) }.andExpect { status { isNotFound() } }
+
         // 응답받은 기도제목은 함께 기도할 수 없다(400).
         val answered = createPrayer(friend, """{"title":"끝난 기도","category":"personal","visibility":"friends"}""")
         postJson(friend, "/api/v1/prayers/$answered/answer", """{"answerNote":"감사"}""").andExpect { status { isOk() } }
@@ -201,7 +219,7 @@ class FriendApiTest {
         // 친구 끊기 → 양쪽 친구 목록이 비고, 사본은 남지만 source 가 사라지고, 원본의 coPrayerCount 는 0.
         mockMvc.delete("/api/v1/friends/${friend.id}") { bearer(me) }.andExpect { status { isNoContent() } }
         mockMvc.get("/api/v1/friends") { bearer(friend) }.andExpect { jsonPath("$.length()") { value(0) } }
-        mockMvc.get("/api/v1/prayers/$copyId") { bearer(me) }.andExpect {
+        mockMvc.get("/api/v1/prayers/$copyId2") { bearer(me) }.andExpect {
             status { isOk() }
             jsonPath("$.source") { doesNotExist() }
         }

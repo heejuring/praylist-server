@@ -43,12 +43,14 @@ import java.util.UUID
  * `/api/v1/prayers` 엔드포인트.
  *
  * @param service 업무 규칙.
+ * @param coPrayService 함께 기도 취소.
  */
 @RestController
 @RequestMapping("/api/v1/prayers")
 @Tag(name = "Prayers", description = "기도제목 작성·조회·체크·응답")
 class PrayerController(
     private val service: PrayerService,
+    private val coPrayService: CoPrayService,
 ) {
     /**
      * 내 기도제목 목록.
@@ -177,6 +179,22 @@ class PrayerController(
         @PathVariable id: UUID,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
     ): PrayerResponse = service.coPray(jwt.userId(), id, date)
+
+    /**
+     * 함께 기도 취소.
+     *
+     * @param jwt 인증된 사용자.
+     * @param id 원본 기도제목(친구 것).
+     */
+    @Operation(summary = "함께 기도 취소", description = "원본에 연결된 내 사본을 지운다. 사본을 직접 삭제하는 것과 같다.")
+    @ApiResponse(responseCode = "204", description = "취소됨")
+    @ApiResponse(responseCode = "404", description = "함께 기도 중이 아님")
+    @DeleteMapping("/{id}/co-pray")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun cancelCoPray(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable id: UUID,
+    ) = coPrayService.cancel(jwt.userId(), id)
 
     /**
      * "오늘 기도했어요" 체크.

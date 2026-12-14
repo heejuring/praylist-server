@@ -204,6 +204,13 @@ interface PrayerRepository : JpaRepository<Prayer, UUID> {
     fun existsByOwnerIdAndSourcePrayerIdAndDeletedAtIsNull(ownerId: UUID, sourcePrayerId: UUID): Boolean
 
     /**
+     * @param ownerId 나.
+     * @param sourcePrayerId 원본.
+     * @return 내가 가진 그 원본의 살아 있는 사본. 없으면 null(함께 기도 취소에 쓴다).
+     */
+    fun findByOwnerIdAndSourcePrayerIdAndDeletedAtIsNull(ownerId: UUID, sourcePrayerId: UUID): Prayer?
+
+    /**
      * @param sourcePrayerId 원본.
      * @return 그 원본의 살아 있는 사본들(응답 알림 대상).
      */

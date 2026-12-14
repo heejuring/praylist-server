@@ -6,6 +6,7 @@
  */
 package com.praylist.server.prayer
 
+import com.praylist.server.media.MediaService
 import com.praylist.server.user.UserRepository
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -20,6 +21,7 @@ import java.util.UUID
  * @param prayers 기도제목.
  * @param users 사용자.
  * @param accessPolicy 볼 권한.
+ * @param mediaService 취소로 사본이 지워질 때 딸린 파일을 지운다.
  * @param clock 시각.
  */
 @Service
@@ -27,6 +29,7 @@ class CoPrayService(
     private val prayers: PrayerRepository,
     private val users: UserRepository,
     private val accessPolicy: PrayerAccessPolicy,
+    private val mediaService: MediaService,
     private val clock: Clock,
 ) {
     /**
@@ -68,6 +71,25 @@ class CoPrayService(
                 deletedAt = null,
             ),
         )
+    }
+
+    /**
+     * 함께 기도 취소. 원본에 연결된 내 사본을 소프트 삭제한다(사본을 직접 지우는 것과 같은 결과: PrayerService.delete 와
+     * 같은 규칙으로 체크 기록은 남기고 사진·영상은 지운다). 그러면 원본의 함께 기도 수가 줄고, 같은 원본에 다시 함께 기도할 수 있다.
+     *
+     * @param userId 나.
+     * @param sourceId 원본.
+     * @throws ResponseStatusException 404(함께 기도 중이 아님).
+     */
+    @Transactional
+    fun cancel(userId: UUID, sourceId: UUID) {
+        val copy =
+            prayers.findByOwnerIdAndSourcePrayerIdAndDeletedAtIsNull(userId, sourceId)
+                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        val now = clock.instant()
+        copy.deletedAt = now
+        copy.updatedAt = now
+        mediaService.deleteAllForPrayer(requireNotNull(copy.id))
     }
 
     /**

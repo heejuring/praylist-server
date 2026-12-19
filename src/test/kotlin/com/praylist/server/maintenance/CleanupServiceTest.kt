@@ -9,6 +9,9 @@ import com.ninjasquad.springmockk.MockkBean
 import com.praylist.server.auth.SocialIdTokenVerifier
 import com.praylist.server.auth.SocialIdentity
 import com.praylist.server.auth.SocialProvider
+import com.praylist.server.notification.Notification
+import com.praylist.server.notification.NotificationKind
+import com.praylist.server.notification.NotificationRepository
 import com.praylist.server.prayer.PrayerRepository
 import com.praylist.server.user.UserRepository
 import io.mockk.every
@@ -45,6 +48,9 @@ class CleanupServiceTest {
     @Autowired
     private lateinit var prayers: PrayerRepository
 
+    @Autowired
+    private lateinit var notifications: NotificationRepository
+
     @MockkBean
     private lateinit var verifier: SocialIdTokenVerifier
 
@@ -74,6 +80,22 @@ class CleanupServiceTest {
     fun `오래된 알림·만료 토큰 정리는 예외 없이 돈다`() {
         assertThat(cleanup.purgeOldNotifications()).isGreaterThanOrEqualTo(0)
         assertThat(cleanup.purgeExpiredRefreshTokens()).isGreaterThanOrEqualTo(0)
+    }
+
+    @Test
+    fun `스케줄 진입점 runDaily 로 돌려도 90일 지난 알림이 실제로 지워진다`() {
+        // 자기 호출로 @Transactional 이 빠져 "No active transaction" 으로 매일 실패했던 회귀 방지.
+        val userId = signUpWithPrayerAndWithdraw("cleanup-runDaily")
+        val old =
+            notifications.save(
+                Notification(userId, NotificationKind.PRAYED, null, null, "옛 알림", null, Instant.now().minus(Duration.ofDays(100))),
+            )
+        val fresh = notifications.save(Notification(userId, NotificationKind.PRAYED, null, null, "새 알림", null, Instant.now()))
+
+        cleanup.runDaily()
+
+        assertThat(notifications.findById(requireNotNull(old.id))).isEmpty()
+        assertThat(notifications.findById(requireNotNull(fresh.id))).isPresent()
     }
 
     /** 가입 → 기도제목 1개 작성 → 탈퇴 요청까지 하고 사용자 ID 를 돌려준다. */

@@ -5,6 +5,8 @@
  *  3) 만료된 refresh 토큰을 지운다(폐기된 것도 만료가 지나면 함께).
  *
  * 각 단계는 따로 트랜잭션이라, 한 단계가 실패해도 다음 단계는 돈다. 실패는 로그로 남기고 다음 날 다시 시도한다.
+ * 주의: 같은 클래스 안에서 purgeX() 를 직접 부르면 Spring 프록시를 거치지 않아 @Transactional 이 안 먹는다(운영에서
+ * "No active transaction for update or delete query" 로 매일 실패했던 원인). 그래서 runDaily 는 TransactionTemplate 로 감싼다.
  */
 package com.praylist.server.maintenance
 
@@ -17,6 +19,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
 
@@ -28,6 +31,7 @@ import java.time.Duration
  * @param media 미디어 파일 삭제.
  * @param notifications 알림 저장소.
  * @param refreshTokens refresh 토큰 저장소.
+ * @param transactions 단계마다 트랜잭션을 여는 데 쓴다(자기 호출은 @Transactional 이 적용되지 않으므로).
  * @param clock 현재 시각(테스트에서 바꿔 끼운다).
  */
 @Service
@@ -37,6 +41,7 @@ class CleanupService(
     private val media: MediaService,
     private val notifications: NotificationRepository,
     private val refreshTokens: RefreshTokenRepository,
+    private val transactions: TransactionTemplate,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -44,9 +49,9 @@ class CleanupService(
     /** 매일 04:00 KST. 사용자가 거의 없는 시간대라 DB 부하가 겹치지 않는다. */
     @Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
     fun runDaily() {
-        runCatching { purgeWithdrawnUsers() }.onFailure { log.error("탈퇴 계정 정리 실패", it) }
-        runCatching { purgeOldNotifications() }.onFailure { log.error("오래된 알림 정리 실패", it) }
-        runCatching { purgeExpiredRefreshTokens() }.onFailure { log.error("만료 토큰 정리 실패", it) }
+        runCatching { transactions.execute { purgeWithdrawnUsers() } }.onFailure { log.error("탈퇴 계정 정리 실패", it) }
+        runCatching { transactions.execute { purgeOldNotifications() } }.onFailure { log.error("오래된 알림 정리 실패", it) }
+        runCatching { transactions.execute { purgeExpiredRefreshTokens() } }.onFailure { log.error("만료 토큰 정리 실패", it) }
     }
 
     /**
